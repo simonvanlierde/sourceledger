@@ -558,7 +558,11 @@ def test_release_checks_the_copied_output_against_the_package(
 
     monkeypatch.setattr(shutil, "copyfile", replace_then_copy)
     sources = manifest_mod.load_manifest()
-    expected = "staged files differ" if change == "path" else "does not match the built resource"
+    expected = (
+        r"^the staged files differ from the built resource paths; re-run build$"
+        if change == "path"
+        else "does not match the built resource"
+    )
     with pytest.raises(sourceledger.ReleaseError, match=expected):
         sourceledger.release(sources, project / OUT)
     assert not (project / OUT).exists()
