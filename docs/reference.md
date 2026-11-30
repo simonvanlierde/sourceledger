@@ -122,6 +122,7 @@ The schema accepts exactly what sourceledger accepts. A test keeps the two in st
 
 - `init` writes a starter `sources.toml` in the current directory, or at `--manifest PATH`:
   the schema line and one example source, commented out. It won't overwrite an existing one.
+
 - `record ID PATH` takes in a file that another tool, such as pooch, DVC or your own
   script, downloaded for source `ID`. It copies the file into `data/raw/`, checks the
   `sha256` pin, and writes the same log line and record as `fetch`, with `recorded_at` set
@@ -149,19 +150,24 @@ The schema accepts exactly what sourceledger accepts. A test keeps the two in st
   the record time when there is no download time. A later `fetch` of the same bytes logs a
   fetch over the record and prints `relogged` with a reminder to run `build`, since the
   outputs still name the record.
+
 - `revisions OLD_LOG` lists the sources whose bytes changed since an earlier copy of the
   log. Copy the log before you fetch (`cp data/fetches.jsonl before.jsonl`), then run
   `sourceledger revisions before.jsonl`. It prints `no revisions` when no source changed.
   A weekly CI run can use it to report a publisher's revision.
+
 - `status` prints one line per source: its id, status and vintage, when its last logged
   version was fetched (or `never`), the start of its SHA-256, its licence, and whether
   the raw file may be republished. It reads the manifest and the log, never the network.
+
 - `attribution` prints a Markdown table of the implemented sources, in manifest order:
   name, terms in the publisher's words, licence, terms URL, and whether the raw file may be
   republished. Paste it into a dataset's README or release notes.
+
 - `report` writes a [standalone HTML provenance report](#html-provenance-report) to stdout.
   Save it with `sourceledger report > provenance.html`. It works offline and returns 0
   when it produces a report, including one that lists integrity problems.
+
 - `verify DIR` is for someone who downloaded a published dataset. It reads
   `DIR/datapackage.json` and checks that each file it lists exists, with the size and
   SHA-256 it gives. It prints one line per problem and exits 1 if there are any. It needs

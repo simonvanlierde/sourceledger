@@ -28,9 +28,9 @@ jobs:
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
     steps:
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.8"
+          version: "0.13.9"
       # howfairis exits 1 below five checks, so the score is read from its output. Its
       # dependencies resolve to releases at least a week old, as in the project itself.
       - run: |-
