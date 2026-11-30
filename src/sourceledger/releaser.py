@@ -522,7 +522,12 @@ def _write_sums(folder: Path, resources: list[dict[str, Any]]) -> None:
     if changed := [
         f"{name}: the staged file does not match the built resource; re-run build"
         for name, resource in listed.items()
-        if f"sha256:{digests[name]}" != resource.get("hash") or (folder / name).stat().st_size != resource.get("bytes")
+        if (
+            type(resource.get("bytes")),
+            resource.get("bytes"),
+            resource.get("hash"),
+        )
+        != (int, (folder / name).stat().st_size, f"sha256:{digests[name]}")
     ]:
         raise ReleaseError(changed)
     lines = "".join(f"{digest} *{name}\n" for name, digest in digests.items())

@@ -179,9 +179,9 @@ def _scan(out: Path, stamp: dict[str, str]) -> tuple[bool, bool]:
 def _package_problems(
     sources: list[Source], processed: Path, only: Collection[str] | None, output_format: str, name: str | None
 ) -> list[str]:
-    """Whether datapackage.json lists exactly the implemented sources, each with its output's current hash.
+    """Whether datapackage.json lists exactly the implemented sources, each with its current output.
 
-    With `only`, whether it lists those of them, each with its output's current hash.
+    With `only`, whether it lists those of them, each with its current output.
     """
     path = processed / DATAPACKAGE
     expected = {source["id"]: source for source in implemented(sources)}
@@ -212,7 +212,13 @@ def _package_problems(
         elif (
             expected[sid].get("format") != FILE_FORMAT
             and out.exists()
-            and listed[sid].get("hash") != f"sha256:{_digest(out)}"
+            and (
+                listed[sid].get("path"),
+                type(listed[sid].get("bytes")),
+                listed[sid].get("bytes"),
+                listed[sid].get("hash"),
+            )
+            != (out.name, int, out.stat().st_size, f"sha256:{_digest(out)}")
         ):
             problems.append(f"{path.as_posix()} describes an earlier build of {out.as_posix()}; re-run build")
     return problems

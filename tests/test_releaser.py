@@ -532,7 +532,30 @@ def test_an_external_input_cannot_ship_under_another_name(tmp_path: Path, old_ra
     assert not released.exists()
 
 
-@pytest.mark.parametrize("change", ["bytes", "path", "size"])
+@pytest.mark.parametrize("change", ["path", "size", "float-size"])
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_release_refuses_a_stale_table_descriptor(
+    project: Path,
+    change: str,
+    *,
+    dry_run: bool,
+) -> None:
+    descriptor = project / "data" / "processed" / "datapackage.json"
+    package = json.loads(descriptor.read_text(encoding="utf-8"))
+    resource = next(resource for resource in package["resources"] if resource["name"] == "open")
+    if change == "path":
+        resource["path"] = "other.csv"
+    elif change == "size":
+        resource["bytes"] += 1
+    else:
+        resource["bytes"] = float(resource["bytes"])
+    descriptor.write_text(json.dumps(package), encoding="utf-8")
+    with pytest.raises(sourceledger.ReleaseError, match=r"describes an earlier build of data/processed/open\.csv"):
+        sourceledger.release(manifest_mod.load_manifest(), project / OUT, dry_run=dry_run)
+    assert not (project / OUT).exists()
+
+
+@pytest.mark.parametrize("change", ["bytes", "path", "size", "float-size"])
 def test_release_checks_the_copied_output_against_the_package(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -551,8 +574,10 @@ def test_release_checks_the_copied_output_against_the_package(
                 resource = next(resource for resource in package["resources"] if resource["name"] == "open")
                 if change == "path":
                     resource["path"] = "other.csv"
-                else:
+                elif change == "size":
                     resource["bytes"] += 1
+                else:
+                    resource["bytes"] = float(resource["bytes"])
                 descriptor.write_text(json.dumps(package), encoding="utf-8")
         return copy(src, dst)
 
