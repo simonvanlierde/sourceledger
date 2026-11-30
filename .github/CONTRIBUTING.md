@@ -74,7 +74,8 @@ The citesync hook also requires a name, version, author, licence and DOI in both
   `tests/mutation-baseline.txt` does not list, and on a listed one that no longer survives.
   Kill a new survivor with a test, or, when no test could see the change, list it there
   with the reason. `just py-mutation-diff` checks only the functions your branch changed.
-  CI runs the full check weekly.
+  CI runs it on each ready pull request that changes `src/`, as an advisory check, and
+  runs the full check weekly. Run the full one before a release.
 - CodSpeed runs `tests/test_benchmarks.py` on pushes to `main` and on ready-for-review
   pull requests that change source, tests, the Python environment or the benchmark
   workflow. It compares pull requests with `main`. Without `--codspeed`, each benchmark

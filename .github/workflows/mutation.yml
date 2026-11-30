@@ -1,13 +1,17 @@
 name: mutation
 
-# Mutation testing once a week, with the same `just <stack>-mutation` recipes you run by
-# hand. Never on a pull request: a run takes minutes to hours. Run it from the Actions
-# tab with "Run workflow" after you change the tests.
-# The Python job fails on a surviving mutant that is not in tests/mutation-baseline.txt,
-# and on a listed one that no longer survives.
+# The full run is weekly and before a release, with the same `just <stack>-mutation`
+# recipes you run by hand; it takes over an hour. Run it from the Actions tab with "Run
+# workflow" after you change the tests. It fails on a surviving mutant that is not in
+# tests/mutation-baseline.txt, and on a listed one that no longer survives.
+# A ready pull request that changes src/ gets the diff run: only the functions it changed,
+# in minutes. That check is advisory: it shows new survivors but is not a required check.
 # A failed scheduled run opens one issue (or comments on the open one). GitHub pauses
 # schedules after 60 days without repository activity: re-enable from the Actions tab.
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["src/**"]
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -16,12 +20,45 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  # A newer push to the same pull request cancels its diff run; a full run is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  python-diff:
+    name: "mutation: python diff"
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The diff recipe needs the merge base with the target branch.
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          save-cache: false
+          version: "0.13.9"
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: just@1.59.0
+          fallback: none
+
+      - run: uv sync --locked
+      - run: just py-mutation-diff "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   python:
     name: "mutation: python"
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # About 6,000 mutants take 46 minutes on 12 cores; a 4-core runner needs well over an hour.
     timeout-minutes: 180
