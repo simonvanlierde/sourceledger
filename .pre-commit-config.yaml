@@ -106,7 +106,7 @@ repos:
   # CITATION.cff is the source: codemeta.json, any .zenodo.json and the package manifests
   # must agree with it. `just citation` runs the manual-stage writer to fix them.
   - repo: https://github.com/simonvanlierde/citesync
-    rev: fcf820dd16ac5e5605ea78e4dd4398ff995b20ec
+    rev: ba91852652f14682078fc0d93d7123ad5131d289 # frozen: v0.6.0
     hooks:
       - id: citesync
         additional_dependencies: [packaging==26.3, ruamel-yaml==0.19.1, tomlkit==0.15.2]
