@@ -388,6 +388,30 @@ def test_release_rejects_a_damaged_earlier_external_record(
         )
 
 
+@pytest.mark.parametrize("with_external", [True, False])
+def test_release_only_locks_raw_when_it_promotes_external_records(
+    tmp_path: Path, external_project: list[manifest_mod.Source], *, with_external: bool
+) -> None:
+    raw = tmp_path / "raw"
+    out = tmp_path / "release"
+    with releaser._lock(raw):  # noqa: SLF001
+        if with_external:
+            with pytest.raises(sourceledger.FetchBusyError, match="another fetch is already running"):
+                sourceledger.release(
+                    external_project,
+                    out,
+                    raw=raw,
+                    processed=tmp_path / "processed",
+                    name="example",
+                    log=raw / "fetches.jsonl",
+                    external_inputs={"secret": tmp_path / "private-cache.bin"},
+                )
+            assert not out.exists()
+        else:
+            sourceledger.release(external_project[:1], out, raw=raw, processed=tmp_path / "processed", name="example")
+            assert sourceledger.verify(out) == []
+
+
 def test_release_checks_the_recorded_size_of_an_external_input(
     tmp_path: Path, external_project: list[manifest_mod.Source]
 ) -> None:

@@ -227,8 +227,8 @@ def _last_records(log: Path, *, history: dict[str, set[str]] | None = None) -> d
             _collect_digest(history, record, log, number)
             records[record["source_id"]] = record
             numbers[record["source_id"]] = number
-    # Only the last record per source is used, so only those get the full check: it costs
-    # more than reading the line, and a log has many lines per source.
+    # Check the last record for every source. Earlier records need the full check only
+    # for sources whose historical digests the caller uses.
     for sid, record in records.items():
         if not _is_record(record):
             msg = f"{log.as_posix()}:{numbers[sid]} is not a fetch record"
