@@ -160,12 +160,12 @@ fail_under = 95
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
 # `just py-mutation` runs it. The docs tests read the README and docs/ from the copy, and
-# tests/test_mutation_diff.py runs just/mutation_diff.py there.
+# the script tests run the same entry points there.
 [tool.mutmut]
 # Polars starts worker threads; forking after tests used them can deadlock a mutant.
 process_isolation = "forkserver"
 source_paths = ["src"]
-also_copy = ["README.md", "docs", ".github/scripts", "just", "src/sourceledger/sources.schema.json"]
+also_copy = ["README.md", "docs", ".github/scripts", "just", "scripts", "src/sourceledger/sources.schema.json"]
 # Log calls only change diagnostics; their mutants would all survive.
 do_not_mutate_patterns = ['^\s*_logger\.\w+\(']
 

@@ -40,9 +40,8 @@ ALLOWED = frozenset(
     )
 )
 
-# Packages whose metadata names no license this check can read, by normalized name. Read
-# the package's license file, then record its SPDX expression here.
-KNOWN: dict[str, str] = {"mlcroissant": "Apache-2.0"}  # its LICENSE file; the metadata names none
+# Releases whose metadata names no license. Check the release's license file before adding a version.
+KNOWN = {("mlcroissant", "1.1.1"): "Apache-2.0"}
 
 # What a package without a License-Expression field says instead, in its classifiers or
 # its License field. Names that fit several licenses map to the strictest that is common.
@@ -135,8 +134,7 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
 def license_of(dist: metadata.Distribution) -> str:
     """The SPDX expression a distribution's metadata gives, or what it says instead."""
     meta = dist.metadata
-    known = KNOWN.get(canonical(dist.name))
-    if expression := known or meta.get("License-Expression"):
+    if expression := meta.get("License-Expression"):
         return expression
     classifiers = [
         c.rsplit(" :: ", 1)[-1]
@@ -148,7 +146,10 @@ def license_of(dist: metadata.Distribution) -> str:
         return " AND ".join(LEGACY.get(c, c) for c in classifiers)
     # Some packages put the whole license text here. Its first line counts only as a known title,
     # so text further down cannot hide another license; other text is shown cut, and refused.
-    first, _, more = (meta.get("License") or "UNKNOWN").strip().partition("\n")
+    license_text = (meta.get("License") or "").strip()
+    if not license_text:
+        return KNOWN.get((canonical(dist.name), dist.version), "UNKNOWN")
+    first, _, more = license_text.partition("\n")
     first = first.strip()
     return LEGACY.get(first) or (f"{first} ..." if more.strip() else first)
 
@@ -188,7 +189,7 @@ def main() -> int:
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " MIT can take it; for a package whose metadata names no license, record it under KNOWN.",
+            " MIT can take it; for a release whose metadata names no license, record its version under KNOWN.",
             file=sys.stderr,
         )
     return int(refused > 0)
