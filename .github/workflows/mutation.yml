@@ -26,8 +26,7 @@ concurrency:
 
 jobs:
   python:
-    name: "mutation: python"
-    if: ${{ !inputs.pilot }}
+    name: "${{ inputs.pilot && 'mutation pilot: control' || 'mutation: python' }}"
     runs-on: ubuntu-latest
     # About 6,000 mutants take 46 minutes on 12 cores; a 4-core runner needs well over an hour.
     timeout-minutes: 180
@@ -52,9 +51,25 @@ jobs:
           fallback: none
 
       - run: uv sync --locked
-      - run: just py-mutation
+      - if: ${{ !inputs.pilot }}
+        run: just py-mutation
+      - name: Run and check the complete control
+        if: ${{ inputs.pilot }}
+        run: |
+          mkdir mutation-result
+          uv run --locked mutmut run
+          uv run --locked mutmut results --all true > mutation-result/results.txt
+          python3 .github/scripts/compare-mutation-pilot.py control
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.pilot }}
+        with:
+          name: mutation-pilot-${{ github.run_attempt }}-control
+          path: mutation-result/
+          if-no-files-found: error
+          retention-days: 7
 
-  pilot:
+
+  pilot-shards:
     name: "mutation pilot: ${{ matrix.part }}"
     if: ${{ inputs.pilot }}
     runs-on: ubuntu-latest
@@ -63,8 +78,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: control
-            patterns: ""
           # Estimated test seconds from a full run: 37,397 and 38,160.
           - part: shard-1
             patterns: "sourceledger.builder.* sourceledger.comparison.* sourceledger.manifest.* sourceledger.releaser.* sourceledger.report.*"
@@ -75,8 +88,6 @@ jobs:
       UV_PREVIEW_FEATURES: malware-check
       MUTATION_PATTERNS: ${{ matrix.patterns }}
     steps:
-      - name: Record runner start
-        run: printf 'PILOT_STARTED=%s\n' "$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -85,24 +96,23 @@ jobs:
           enable-cache: true
           version: "0.13.9"
       - run: uv sync --locked
-      - name: Run mutations
+      - name: Run shard
         shell: bash
         run: |
           read -r -a patterns <<< "$MUTATION_PATTERNS"
           mkdir mutation-result
           uv run --locked mutmut run "${patterns[@]}"
           uv run --locked mutmut results --all true > mutation-result/results.txt
-          printf '%s %s\n' "$PILOT_STARTED" "$(date +%s)" > mutation-result/timing.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-pilot-${{ matrix.part }}
+          name: mutation-pilot-${{ github.run_attempt }}-${{ matrix.part }}
           path: mutation-result/
           if-no-files-found: error
           retention-days: 7
 
-  compare:
-    name: "mutation pilot: compare"
-    needs: [pilot]
+  shard-verdict:
+    name: "mutation pilot: sharded verdict"
+    needs: [pilot-shards]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -111,11 +121,42 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: mutation-pilot-*
+          pattern: mutation-pilot-${{ github.run_attempt }}-shard-*
           path: mutation-pilot
-      - name: Compare coverage, baseline and runtime
+      - name: Check shard coverage and baseline
         shell: bash
-        run: python3 .github/scripts/compare-mutation-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/compare-mutation-pilot.py shards | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-pilot-${{ github.run_attempt }}-combined
+          path: mutation-result/
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: "mutation pilot: compare"
+    needs: [python, shard-verdict]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-pilot-${{ github.run_attempt }}-*
+          path: mutation-pilot
+      - name: Report verdict differences and job timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs' > mutation-pilot/jobs.json
+          python3 .github/scripts/compare-mutation-pilot.py compare | tee -a "$GITHUB_STEP_SUMMARY"
 
   notify:
     # Weekly only. Opens one issue, or comments on the open one, when a job above fails.
