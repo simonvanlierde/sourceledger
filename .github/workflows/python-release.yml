@@ -46,6 +46,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.digest.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,17 +90,44 @@ jobs:
       # The SBOM lists the locked runtime dependencies, extras included, so the versions we
       # tested with, not what a user will resolve. The wheel is pure Python and carries none
       # of its own.
-      - run: |
+      - name: export and check the release SBOM
+        run: |
+          set -euo pipefail
           mkdir sbom
-          uv export --locked --no-dev --all-extras --format cyclonedx1.5 -o "sbom/$(basename dist/*.tar.gz).cdx.json"
+          sbom="sbom/$(basename dist/*.tar.gz).cdx.json"
+          uv export --locked --no-default-groups --all-extras --format cyclonedx1.5 -o "$sbom"
+          count=$(jq -ers '
+            if length == 1 and (.[0] |
+              .bomFormat == "CycloneDX" and .specVersion == "1.5" and
+              (.metadata.component.name | type == "string" and length > 0) and
+              (.components | type == "array" and all(.[]; (.name | type == "string" and length > 0))))
+            then .[0].components | length
+            else error("invalid CycloneDX SBOM")
+            end
+          ' "$sbom")
+          # uv puts the project in metadata.component, so a project with no dependencies has no components.
+          if [ "$count" -eq 0 ]; then
+            requirements=$(uv export --locked --no-default-groups --all-extras --no-hashes --no-annotate --no-header --no-emit-project -q)
+            if [ -n "$requirements" ]; then
+              echo "::error::The release SBOM has no components but the lockfile exports dependencies"
+              exit 1
+            fi
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: ./sbom/
 
+      # What publish signs and uploads must be what was built here, whatever the test job ran.
+      - id: digest
+        run: |
+          set -euo pipefail
+          value=$(sha256sum dist/* sbom/* | sha256sum | cut -d' ' -f1)
+          echo "value=$value" >>"$GITHUB_OUTPUT"
+
   # Publish only what passes, on the exact commit being released. The dev group runs
-  # here, after dist/ is uploaded, so a test dependency cannot change what is signed.
+  # here after the build has uploaded the files publish will check.
   test:
     needs: build
     runs-on: ubuntu-latest
@@ -149,6 +178,13 @@ jobs:
         with:
           name: sbom
           path: sbom/
+      - name: refuse artifacts that changed after the build
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          actual=$(sha256sum dist/* sbom/* | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$EXPECTED"
       # A signed build-provenance attestation per file, so anyone can check where a wheel
       # was built: `gh attestation verify <file> --repo <owner>/<repo>`. This job runs no
       # project code, so the token that signs it never reaches the test suite.
@@ -170,15 +206,38 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: provenance
+          overwrite: true # a re-run of this job uploads it again
           path: ${{ steps.attest.outputs.bundle-path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-attestation
+          overwrite: true # a re-run of this job uploads it again
           path: ${{ steps.attest-sbom.outputs.bundle-path }}
+      # A file PyPI already has must be this build's: skip-existing below would pass over a
+      # different one. Re-run only the failed job, since a new build of the same tag can differ.
+      - name: refuse a file PyPI has with other content
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |-
+          set -euo pipefail
+          code=$(curl -sS -A "sourceledger release workflow" -o "$RUNNER_TEMP/pypi.json" -w '%{http_code}' "https://pypi.org/pypi/sourceledger/${TAG#v}/json")
+          case $code in
+            404) exit 0 ;;
+            200) ;;
+            *) echo "::error::PyPI answered $code"; exit 1 ;;
+          esac
+          for f in dist/*; do
+            remote=$(jq -r --arg n "$(basename "$f")" '.urls[] | select(.filename == $n) | .digests.sha256' "$RUNNER_TEMP/pypi.json")
+            [ -z "$remote" ] && continue
+            [ "$remote" = "$(sha256sum "$f" | cut -d' ' -f1)" ] || { echo "::error::$f is on PyPI with other content than this build"; exit 1; }
+          done
+      # skip-existing: a re-run after PyPI took the wheel but not the sdist uploads only the rest.
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
 
   # PyPI already has this version if this job fails: re-run only this job.
-  # Delete a leftover draft first; a published immutable release needs a new version.
+  # A leftover draft is deleted first; a published immutable release needs a new version.
   release:
     needs: publish
     runs-on: ubuntu-latest
@@ -215,18 +274,31 @@ jobs:
         run: |-
           set -euo pipefail
           cd assets
+          sdist=$(echo *.tar.gz)
           # One provenance bundle covers every asset; each gets a copy under its own name.
           # The glob also checks that each attest step produced exactly one bundle.
           for f in *; do cp ../provenance/*.json "$f.intoto.jsonl"; done
-          sdist=$(echo *.tar.gz)
           cp ../sbom-attestation/*.json "$sdist.sbom.intoto.jsonl"
           # Immutable once published: check every attestation before anything is uploaded.
           for f in *; do
             case $f in *.intoto.jsonl) continue ;; esac
-            gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl"
+            # The attestation can lag the attest step by a moment.
+            for attempt in 1 2 3; do
+              gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" && break
+              [ "$attempt" -lt 3 ] && sleep 10 || exit 1
+            done
           done
           gh attestation verify "$sdist" --repo "$GH_REPO" --bundle "$sdist.sbom.intoto.jsonl" \
-            --predicate-type https://cyclonedx.org/bom
+            --predicate-type https://cyclonedx.org/bom --signer-workflow "$GH_REPO/.github/workflows/python-release.yml"
           printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
+          # Only "release not found" means there is none: another error (a rate limit, a 5xx) stops the job.
+          if ! state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
+            case $state in *"release not found"*) state= ;; *) echo "$state" >&2; exit 1 ;; esac
+          fi
+          if [ "$state" = false ]; then
+            echo "release $TAG already exists; leaving it"
+            exit 0
+          fi
+          if [ "$state" = true ]; then gh release delete "$TAG" --yes; fi
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ../notes/notes.md ./*
           gh release edit "$TAG" --draft=false

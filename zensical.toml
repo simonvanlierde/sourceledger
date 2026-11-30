@@ -6,7 +6,9 @@ site_name = "sourceledger"
 site_description = "Fetch or record the public files a dataset is built from, with a provenance record for every file"
 site_url = "https://simonvanlierde.com/sourceledger/"
 repo_url = "https://github.com/simonvanlierde/sourceledger"
+repo_name = "simonvanlierde/sourceledger"
 edit_uri = "edit/main/docs/"
+copyright = "Simon van Lierde · MIT"
 site_dir = "_docs"
 use_directory_urls = false
 extra_css = ["assets/docs-tokens.css", "assets/docs.css", "assets/brand.css"]
@@ -33,10 +35,43 @@ features = [
   "toc.follow",
 ]
 
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+# Follows the reader's system setting until they pick one with the header toggle.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
 # docs-overrides/main.html reads og_image for the link-preview tags. `just og-card` renders the
 # image and puts its hash in this URL, since link previews cache by URL.
 [project.extra]
 og_image = "assets/og.png?v=689a4d623443"
+# The footer names the project's own links, not the site generator.
+generator = false
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/simonvanlierde/sourceledger"
+name = "Source on GitHub"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/python"
+link = "https://pypi.org/project/sourceledger/"
+name = "sourceledger on PyPI"
 
 # Line anchors are empty links, which screen readers announce without a name.
 [project.markdown_extensions.pymdownx.highlight]

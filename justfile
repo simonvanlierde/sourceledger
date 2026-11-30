@@ -24,25 +24,30 @@ fmt:
 # Run every git hook over the whole repo, not just staged files.
 hooks:
     prek run -a
+# Check the card at 300 px wide and cropped to the centre square.
 
-# Needs Chromium. Check the result at 300 px wide and cropped to the centre square.
-
-# Render docs/og-card.html to the 1200x630 social card image in docs/assets/.
+# Render docs/og-card.html to the 1200x630 social card image, in each place the page serves it from.
 og-card:
     pnpm dlx playwright@1.64.1 install chromium
     pnpm dlx playwright@1.64.1 screenshot --viewport-size=1200,630 "file://$PWD/docs/og-card.html" "$PWD/docs/assets/og.png"
     cp docs/assets/og.png docs/og.png
     sed -E -i.bak "s/og\.png(\?v=[0-9a-f]+)?\"/og.png?v=$(shasum -a 256 docs/assets/og.png | cut -c1-8)\"/" zensical.toml && rm zensical.toml.bak
 
-# Build docs/ into _docs/, which docs.yml deploys. --strict fails on any warning, such as a broken link.
+# Write docs-site/uv.lock. Commit it so local builds and CI use the same dependencies.
+docs-sync:
+    root=$(uv workspace dir --project docs-site) && docs=$(uv workspace dir --project docs-site --package docs-site) && \
+        { [ "$root" = "$docs" ] || { echo 'Exclude docs-site in [tool.uv.workspace] in the root pyproject.toml before running just docs-sync.' >&2; exit 1; }; }
+    uv lock --project docs-site --python 3.14
+
+# Build docs/ into _docs/. --strict fails on any warning, such as a broken link.
 docs:
-    uvx --exclude-newer "1 week" --with mkdocstrings-python==2.0.10 zensical@0.0.74 build --strict
+    uv run --project docs-site --python 3.14 --locked --only-group docs zensical build --strict
     uv run --no-project python tests/docs_csp.py
     uv run --no-project python tests/check_docs_site.py
 
 # Serve docs/ at http://localhost:8000, rebuilt on each save.
 docs-serve:
-    uvx --exclude-newer "1 week" --with mkdocstrings-python==2.0.10 zensical@0.0.74 serve
+    uv run --project docs-site --python 3.14 --locked --only-group docs zensical serve
 
 # The writer exits 1 whenever it changes a file, so the check that follows decides
 # the result.
@@ -56,11 +61,10 @@ citation:
 release version:
     #!/usr/bin/env bash
     set -euo pipefail
-    version={{ version }}
+    version={{ quote(version) }}
     [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version" >&2; exit 1; }
     tag=v$version
     repo=https://github.com/simonvanlierde/sourceledger
-    # The build takes its version from the manifest and refuses a tag that differs.
     [ "$(uv version --short --no-sync --directory .)" = "$version" ] || { echo "pyproject.toml is not at $version" >&2; exit 1; }
     # citesync fails while the manifests and citation files disagree. Run it before any file changes.
     prek run citesync --all-files
@@ -70,6 +74,10 @@ release version:
     if git show origin/main:CHANGELOG.md | grep "^## \[$version\] - " >/dev/null; then
         .github/scripts/tag-release.sh "$version"
         echo "Archive it in Software Heritage: https://archive.softwareheritage.org/save/ (git, $repo). The README badge then links to the SWHID."
+        exit 0
+    fi
+    if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
+        echo "Merge the release commit to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -162,12 +170,9 @@ repo-settings:
         if ! echo "$policies" | grep -qxF 'v*'; then
             gh api -X POST "repos/{owner}/{repo}/environments/$env/deployment-branch-policies" -f name="v*" -f type="tag" >/dev/null 2>"$err" || fail
         fi
-        if [ "$env" = "ghcr" ] && ! echo "$policies" | grep -qxF 'main'; then
-            gh api -X POST "repos/{owner}/{repo}/environments/$env/deployment-branch-policies" -f name="main" -f type="branch" >/dev/null 2>"$err" || fail
-        fi
         echo "Configured environment '$env'."
     done
-    # docs.yml deploys to GitHub Pages from the workflow, not from a branch. GitHub answers
+    # Configure GitHub Pages to deploy from Actions. GitHub answers
     # 409 when Pages is already on, and then the PUT switches its source instead. A 403 or
     # 422 means this repo cannot have Pages, such as a private repo on the free plan.
     if gh api -X POST repos/{owner}/{repo}/pages -f build_type=workflow >"$err" 2>&1; then
@@ -186,9 +191,11 @@ repo-settings:
     echo "PyPI pending publisher: https://pypi.org/manage/account/publishing/?provider=github&project_name=sourceledger&owner=$owner&repository=$repo&workflow_filename=python-release.yml&environment=pypi"
     echo "Zenodo: https://zenodo.org/account/settings/github/"
     if [ -f .github/first-release.md ]; then echo "First-release checklist: gh issue create --title 'First release' --body-file .github/first-release.md"; fi
-# Set the GitHub About box from your answers: description, homepage and a topic per stack. Adds topics, never removes yours. Safe to rerun.
+# Set the GitHub About description and topics from your answers and the homepage from zensical.toml. Keeps existing topics.
 repo-about:
-    gh repo edit --description 'Fetch or record the public files a dataset is built from, with a provenance record for every file' --homepage 'https://simonvanlierde.com/sourceledger/' --add-topic python
+    homepage=$(uv run --no-project python -I -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path("zensical.toml").read_text(encoding="utf-8"))["project"].get("site_url", ""))') && \
+        { set --; if [ -n "$homepage" ]; then set -- --homepage "$homepage"; fi; \
+          set -- "$@" --description 'Fetch or record the public files a dataset is built from, with a provenance record for every file' --add-topic python; [ "$#" -eq 0 ] || gh repo edit "$@"; }
 
 # A repo's own recipes that copier updates never touch. A `local-check` recipe there runs
 # at the end of `just check`.

@@ -1,5 +1,5 @@
 # Managed by copier. Do not edit by hand. Run: copier update
-_commit: v0.15.0
+_commit: v0.17.1
 _src_path: gh:simonvanlierde/project-templates
 author_email: code@duinlab.nl
 author_name: Simon van Lierde
@@ -29,6 +29,7 @@ python_dir: .
 python_kind: library
 python_layout: src
 python_min: '3.12'
+python_release_asset_dirs: []
 python_version: '3.15'
 site: none
 stacks:

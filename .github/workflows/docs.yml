@@ -21,7 +21,7 @@ jobs:
   build:
     name: "docs: build"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # As in python.yml: uv checks every package against OSV's malware advisories before
       # its code runs. The preview flag only silences the "experimental" warning.
@@ -39,6 +39,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          cache-dependency-glob: docs-site/uv.lock
           save-cache: ${{ github.event_name != 'pull_request' }}
           version: "0.13.9"
 

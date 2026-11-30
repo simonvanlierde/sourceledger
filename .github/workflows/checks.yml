@@ -86,4 +86,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      # A public repo can still have the dependency graph switched off; `just repo-settings`
+      # switches it on. Until then this skips with a notice instead of failing every PR.
+      - name: Check the dependency graph is on
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if gh api "repos/$REPO/dependency-graph/compare/$BASE...$HEAD" --silent 2>err.txt; then
+            echo "on=true" >>"$GITHUB_OUTPUT"
+          elif grep -q 'not supported on this repository' err.txt; then
+            echo "::notice::Dependency review skipped: the dependency graph is off. Run 'just repo-settings' or enable it under Settings > Code security."
+            echo "on=false" >>"$GITHUB_OUTPUT"
+          else
+            cat err.txt >&2
+            exit 1
+          fi
+      - if: steps.graph.outputs.on == 'true'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
