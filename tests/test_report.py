@@ -32,7 +32,7 @@ from support import (
     report_mod,
 )
 
-from sourceledger import ledger
+from sourceledger import ReleaseError, ledger, release
 from sourceledger import manifest as manifest_mod
 from sourceledger.cli import main
 from sourceledger.manifest import load_manifest
@@ -607,7 +607,7 @@ def test_validate_catches_a_stale_data_package(capsys: pytest.CaptureFixture[str
     [
         ("not json", "is not JSON"),
         ('{"resources": []}', "not the implemented sources"),
-        ("[]", "not the implemented sources"),
+        ("[]", "has no list of resources"),
     ],
 )
 @pytest.mark.usefixtures("upstream")
@@ -620,6 +620,41 @@ def test_validate_reports_a_damaged_data_package(
     capsys.readouterr()
     assert _run("validate") == [1]
     assert expected in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("damage", ["[]", "{}", '{"resources": {}}'])
+def test_release_validates_a_package_with_only_external_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    cache = Path("external.bin")
+    cache.write_bytes(b"example restricted input")
+    source: manifest_mod.Source = {
+        "id": "external",
+        "status": "implemented",
+        "url": "https://example.org/external.bin",
+        "format": "file",
+        "terms": "No redistribution",
+        "terms_url": "https://example.org/terms",
+        "license": "LicenseRef-example",
+        "redistribute": False,
+    }
+    ledger.record(source, cache, copy=False)
+    builder_mod.build([source], only=[])
+    package = Path("data/processed/datapackage.json")
+    built = package.read_bytes()
+    package.write_text(damage, encoding="utf-8")
+    out = Path("release")
+    external = {"external": cache}
+    for dry_run in (True, False):
+        with pytest.raises(ReleaseError, match="has no list of resources; re-run build"):
+            release([source], out, external_inputs=external, dry_run=dry_run)
+        assert not out.exists()
+
+    package.write_bytes(built)
+    assert release([source], out, external_inputs=external, dry_run=True)["excluded"] == ["external"]
+    assert release([source], out, external_inputs=external)["excluded"] == ["external"]
+    assert report_mod.verify(out, external_inputs=external) == []
 
 
 @pytest.mark.usefixtures("upstream")
