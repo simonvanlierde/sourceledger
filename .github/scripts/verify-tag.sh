@@ -4,6 +4,9 @@
 # started, the tag must also still mark GITHUB_SHA, the commit the workflow builds. REF is the default branch, never the tag:
 # the tagged commit's copy of the list is whatever the tag's pusher wrote. GitHub's
 # "Verified" mark is no substitute, since it accepts a key registered to any account.
+# This check catches a mistake, not an attacker: a release workflow runs the copy in the
+# tagged commit, which the tag's pusher can change. The controls are the tags ruleset,
+# which limits who can push v* tags, and the required review on a registry release environment.
 # --fetch first fetches the tag and REF's branch from origin, for a workflow: checkout
 # fetches the tagged commit, not the annotated tag object that holds the signature.
 # Usage: verify-tag.sh [--fetch] TAG origin/BRANCH
@@ -27,6 +30,10 @@ if [ -n "$fetch" ]; then
     "refs/tags/$tag:refs/tags/$tag" "refs/heads/${ref#origin/}:refs/remotes/$ref"
 fi
 
+if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+  echo "$tag does not exist here: fetch it, or pass --fetch" >&2
+  exit 1
+fi
 if [ "$(git cat-file -t "refs/tags/$tag")" != tag ]; then
   echo "$tag is a lightweight tag; make it with .github/scripts/tag-release.sh" >&2
   exit 1
@@ -49,7 +56,10 @@ fi
 
 signers=$(mktemp)
 trap 'rm -f "$signers"' EXIT
-git show "$ref:.github/allowed_signers" >"$signers"
+git show "$ref:.github/allowed_signers" >"$signers" 2>/dev/null || {
+  echo "$ref has no .github/allowed_signers" >&2
+  exit 1
+}
 if ! git -c gpg.ssh.allowedSignersFile="$signers" tag -v "$tag" >/dev/null; then
   cat >&2 <<EOF
 $tag is not signed with a key in .github/allowed_signers on $ref.

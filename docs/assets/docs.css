@@ -1,8 +1,12 @@
-/* Map the shared docs tokens onto the Zensical theme. */
+/* docs-tokens.css holds the paper, ink, accent and fonts. The accent colours links, which the
+   theme would otherwise take from its palette's primary, and keeps selected links readable over
+   the theme's tinted background; the dark one needs a lighter value for the same contrast. A project that kept its own zensical.toml adds docs-tokens.css to `extra_css`;
+   until then the fallbacks give the same look. */
 :root > * {
   --md-default-bg-color: var(--docs-paper, #ffffff);
   --md-default-fg-color: var(--docs-ink, #1f2328);
   --md-accent-fg-color: var(--docs-accent, #4051b5);
+  --md-typeset-a-color: var(--docs-accent, #4051b5);
   --md-accent-fg-color--transparent: color-mix(in srgb, var(--docs-accent, #4051b5) 10%, transparent);
   --md-text-font-family: var(--docs-font, system-ui, sans-serif);
   --md-code-font-family: var(--docs-mono, ui-monospace, monospace);
@@ -12,6 +16,7 @@
   --md-default-bg-color: var(--docs-paper-dark, #2e303e);
   --md-default-fg-color: var(--docs-ink-dark, #e4e5ea);
   --md-accent-fg-color: var(--docs-accent-dark, #a5b4fc);
+  --md-typeset-a-color: var(--docs-accent-dark, #a5b4fc);
   --md-accent-fg-color--transparent: color-mix(in srgb, var(--docs-accent-dark, #a5b4fc) 10%, transparent);
 }
 

@@ -8,6 +8,11 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation site footer shows the author, the licence and links to GitHub and PyPI instead of "Made with Zensical". Pages have an edit link, code blocks a copy button, and the header a system, light and dark theme toggle.
+- `docs/robots.txt` allows search and answer bots and disallows AI training crawlers.
+
 ## [0.7.0] - 2026-11-30
 
 ### Upgrade notes

@@ -4,12 +4,14 @@ py-sync:
 
 # What CI runs: lint, format check, types, tests, dependency audit and licenses.
 py-check:
+    # NOTE: the `release` extra is left out: roc-validator pulls in enum-tools (LGPL-3.0-or-later),
+    # which this MIT project's check refuses. Add it back once that is decided.
     uv run --locked ruff check
     uv run --locked ruff format --check
     uv run --locked ty check
     uv run --locked pytest --cov
     uv audit --locked --preview-features audit-command
-    d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT && uv export --locked --no-default-groups --no-hashes --no-annotate --no-header --no-emit-project -q -o "$d/requirements.txt" && { test ! -s "$d/requirements.txt" || uv run --locked --with licensecheck==2026.0.8 licensecheck -r "$d/requirements.txt" --zero; }
+    uv run --locked --isolated --no-default-groups --extra xlsx --extra parquet --all-packages python scripts/check_licenses.py
 
 # Fix what ruff can fix, then format.
 py-fmt:

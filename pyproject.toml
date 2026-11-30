@@ -68,7 +68,8 @@ requires = ["uv_build>=0.12.19,<0.14.0"]
 build-backend = "uv_build"
 
 # Resolve only releases at least a week old: a compromised release is usually
-# caught and yanked within that window. Renovate's minimumReleaseAge waits the same.
+# caught and yanked within that window. The dependency bot waits the same week, bar
+# the author's own packages.
 # Set here, not user-wide, so every machine writes the same uv.lock.
 [tool.uv]
 exclude-newer = "1 week"
@@ -104,6 +105,7 @@ ignore = [
 # annotations, or package __init__.py.
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "D1", "INP001", "PLR2004", "ANN201"]
+"scripts/**" = ["INP001", "T201"] # command-line scripts print and are no package
 # A documentation script: it prints, is not a package, and carries no annotations.
 "docs/examples/**" = ["T201", "INP001", "D1", "ANN", "E501", "FBT003", "B905"]
 # The command line reports to the terminal.

@@ -139,6 +139,15 @@ puts the new tag in the `#:schema` line and the `report.schema.json` link of `do
 and the new version in the `sourceledger==` pin of `docs/examples/pudl-revisions/generation.py`.
 Then `just release X.Y.Z` cuts the changelog, and a second run tags the merged release commit. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
 
+Before a release, list the entry points that take size-capped or user-sized input, or run hot,
+and check each has a benchmark case. Add the missing ones.
+
+## Benchmarks
+
+A pull request that adds or changes a parser, importer, exporter or other code that takes
+user-sized input adds or updates a benchmark case at the input's documented bound (size cap,
+maximum items), so CodSpeed watches it.
+
 ## Sign off your commits
 
 Every commit in a pull request carries a `Signed-off-by:` line, which says you wrote the

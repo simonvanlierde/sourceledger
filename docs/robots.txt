@@ -1,0 +1,18 @@
+# Search and answer engines may index and quote this site; AI training may not
+# (Content Signals Policy, https://contentsignals.org/). Bots not named below follow `*`.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+
+# Training crawlers. Each vendor's search bot (OAI-SearchBot, Claude-SearchBot,
+# Applebot, meta-webindexer) has its own token and stays allowed under `*`.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+Disallow: /
+
+
+Sitemap: https://simonvanlierde.com/sourceledger/sitemap.xml

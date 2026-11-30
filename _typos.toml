@@ -6,3 +6,6 @@ extend-ignore-re = ["unimplmented", "caf\\\\xc3\\\\xa9", "\\b[0-9a-f]{12}\\b"]
 [default.extend-words]
 # The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`.
 intoto = "intoto"
+
+[default.extend-identifiers]
+PNGs = "PNGs"
