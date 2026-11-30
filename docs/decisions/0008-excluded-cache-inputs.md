@@ -21,6 +21,7 @@ The cache owner keeps the input stable while producing and releasing the outputs
 the shipped files offline. A recipient who has the cached inputs can pass a path for every excluded ID
 to `verify`. Received metadata supplies fingerprints and IDs. Only the caller supplies paths.
 
-The independent redistribution check from decision 0006 still refuses a shipped file with the same bytes
-as a restricted input, including an old raw copy kept during migration. When switching an existing project
-to hash-only recording, use a fresh processed folder so older build outputs stay out of the release.
+The independent redistribution check from decision 0006 refuses a shipped file with the same bytes
+as a restricted input. It uses the fetch log for earlier revisions of excluded cache files and also
+checks any old raw copy kept during migration. When switching to hash-only recording, use a fresh
+processed folder so older build outputs stay out of the release.

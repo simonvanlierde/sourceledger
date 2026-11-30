@@ -8,6 +8,7 @@ import importlib.util
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -251,10 +252,29 @@ def test_release_verifies_an_excluded_input_without_copying_it(
         sourceledger.release(
             sources, released, raw=raw, processed=tmp_path / "missing", external_inputs=inputs, dry_run=True
         )
+    with pytest.raises(sourceledger.ReleaseError, match="external input is missing from"):
+        sourceledger.release(
+            sources,
+            released,
+            raw=raw,
+            processed=processed,
+            name="example",
+            external_inputs=inputs,
+            log=tmp_path / "wrong.jsonl",
+            dry_run=True,
+        )
 
     cache.write_bytes(b"X" * len(SECRET))
     with pytest.raises(sourceledger.ReleaseError, match="changed since it was recorded"):
-        sourceledger.release(sources, released, raw=raw, processed=processed, name="example", external_inputs=inputs)
+        sourceledger.release(
+            sources,
+            released,
+            raw=raw,
+            processed=processed,
+            name="example",
+            external_inputs=inputs,
+            log=raw / "fetches.jsonl",
+        )
     assert not released.exists()
     cache.write_bytes(SECRET)
     reads = []
@@ -265,7 +285,15 @@ def test_release_verifies_an_excluded_input_without_copying_it(
         return current_record(source, raw_dir, path)
 
     monkeypatch.setattr(releaser, "_current_external_record", track_read)
-    sourceledger.release(sources, released, raw=raw, processed=processed, name="example", external_inputs=inputs)
+    sourceledger.release(
+        sources,
+        released,
+        raw=raw,
+        processed=processed,
+        name="example",
+        external_inputs=inputs,
+        log=raw / "fetches.jsonl",
+    )
     assert reads == [cache]
 
     package = json.loads((released / "datapackage.json").read_text(encoding="utf-8"))
@@ -283,7 +311,7 @@ def test_release_verifies_an_excluded_input_without_copying_it(
     assert sourceledger.verify(released, external_inputs=inputs) == ["secret: could not read the excluded input"]
 
 
-@pytest.mark.parametrize("phase", ["copy", "check"])
+@pytest.mark.parametrize("phase", ["copy", "check", "hash"])
 def test_release_refuses_an_external_input_rerecorded_during_staging(
     tmp_path: Path, external_project: list[manifest_mod.Source], monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
@@ -291,6 +319,7 @@ def test_release_refuses_an_external_input_rerecorded_during_staging(
     cache = tmp_path / "private-cache.bin"
     output = tmp_path / "shareable.bin"
     copyfile, check = releaser.shutil.copyfile, releaser.check_release
+    current = releaser._current_external_record  # noqa: SLF001
 
     def refresh() -> None:
         cache.write_bytes(output.read_bytes())
@@ -305,15 +334,28 @@ def test_release_refuses_an_external_input_rerecorded_during_staging(
         refresh()
         return check(folder)
 
+    def refresh_after_hash(source: manifest_mod.Source, raw_dir: Path, path: Path) -> sourceledger.FetchRecord:
+        record = current(source, raw_dir, path)
+        refresh()
+        return record
+
     if phase == "copy":
         monkeypatch.setattr(releaser.shutil, "copyfile", refresh_during_copy)
-    else:
+    elif phase == "check":
         monkeypatch.setattr(releaser, "check_release", refresh_during_check)
+    else:
+        monkeypatch.setattr(releaser, "_current_external_record", refresh_after_hash)
     with pytest.raises(
         sourceledger.ReleaseError, match=r"^an external input was re-recorded during release; re-run release$"
     ):
         sourceledger.release(
-            external_project, released, raw=raw, processed=processed, name="example", external_inputs={"secret": cache}
+            external_project,
+            released,
+            raw=raw,
+            processed=processed,
+            name="example",
+            external_inputs={"secret": cache},
+            log=raw / "fetches.jsonl",
         )
     assert not released.exists()
 
@@ -334,6 +376,7 @@ def test_release_checks_the_recorded_size_of_an_external_input(
             tmp_path / "release",
             raw=raw,
             processed=tmp_path / "processed",
+            log=tmp_path / "raw" / "fetches.jsonl",
             external_inputs={"secret": tmp_path / "private-cache.bin"},
             dry_run=True,
         )
@@ -359,6 +402,7 @@ def test_release_still_checks_external_input_terms(tmp_path: Path, external_proj
             tmp_path / "release",
             raw=tmp_path / "raw",
             processed=tmp_path / "processed",
+            log=tmp_path / "raw" / "fetches.jsonl",
             external_inputs={"secret": tmp_path / "private-cache.bin"},
         )
 
@@ -378,6 +422,7 @@ def test_external_release_explains_a_damaged_cache_record(
             tmp_path / "release",
             raw=raw,
             processed=tmp_path / "processed",
+            log=tmp_path / "raw" / "fetches.jsonl",
             external_inputs={"secret": tmp_path / "private-cache.bin"},
         )
 
@@ -396,11 +441,12 @@ def test_external_release_checks_which_source_owns_a_historical_record(
             tmp_path / "release",
             raw=raw,
             processed=tmp_path / "processed",
+            log=tmp_path / "raw" / "fetches.jsonl",
             external_inputs={"secret": tmp_path / "private-cache.bin"},
         )
 
 
-@pytest.mark.parametrize("old_raw", ["none", "kept", "removed", "edited", "matches-edited"])
+@pytest.mark.parametrize("old_raw", ["none", "kept", "removed", "edited", "matches-edited", "hash-only"])
 def test_an_external_input_cannot_ship_under_another_name(tmp_path: Path, old_raw: str) -> None:
     raw, processed, released = (tmp_path / name for name in ("raw", "processed", "release"))
     cache = tmp_path / "cache.bin"
@@ -410,7 +456,7 @@ def test_an_external_input_cannot_ship_under_another_name(tmp_path: Path, old_ra
     log = raw / "fetches.jsonl"
     sourceledger.record(sources[0], cache, raw=raw, log=log)
     if old_raw != "none":
-        sourceledger.record(sources[1], cache, raw=raw, log=log)
+        sourceledger.record(sources[1], cache, raw=raw, log=log, copy=old_raw != "hash-only")
         cache.write_bytes(b"a newer restricted revision")
         sources[1]["vintage"] = "new"
         if old_raw == "removed":
@@ -423,9 +469,31 @@ def test_an_external_input_cannot_ship_under_another_name(tmp_path: Path, old_ra
     sourceledger.build(sources, only=["open"], raw=raw, processed=processed, name="example")
     with pytest.raises(sourceledger.RestrictedSourceError, match="would hold the bytes of secret"):
         sourceledger.release(
-            sources, released, raw=raw, processed=processed, name="example", external_inputs={"secret": cache}
+            sources,
+            released,
+            raw=raw,
+            processed=processed,
+            name="example",
+            external_inputs={"secret": cache},
+            log=raw / "fetches.jsonl",
         )
     assert not released.exists()
+
+
+def test_release_checks_the_copied_output_against_the_package(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    processed = Path("data/processed")
+    copy = shutil.copyfile
+
+    def replace_then_copy(src: Path, dst: Path) -> Path:
+        if src == processed / "open.csv":
+            src.write_bytes(b"a concurrently rebuilt file")
+        return copy(src, dst)
+
+    monkeypatch.setattr(shutil, "copyfile", replace_then_copy)
+    sources = manifest_mod.load_manifest()
+    with pytest.raises(sourceledger.ReleaseError, match="does not match the built resource"):
+        sourceledger.release(sources, project / OUT)
+    assert not (project / OUT).exists()
 
 
 def test_external_verification_uses_only_the_callers_paths(tmp_path: Path) -> None:

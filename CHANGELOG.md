@@ -8,7 +8,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-11-26
+## [0.7.0] - 2026-11-30
 
 ### Upgrade notes
 

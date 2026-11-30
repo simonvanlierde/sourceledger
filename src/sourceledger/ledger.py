@@ -196,11 +196,12 @@ def _history_batches(log: Path) -> Iterator[tuple[list[str], bool]]:
             physical = following
 
 
-def _last_records(log: Path) -> dict[str, dict[str, Any]]:
+def _last_records(log: Path, *, history: dict[str, set[str]] | None = None) -> dict[str, dict[str, Any]]:
     """The record most recently logged for each source id, from the fetch log.
 
     A last line cut off by an interrupted fetch is skipped with a warning. Any other line
     that is not a record is an error that names the line.
+    If given, collect every logged digest for the source IDs in `history`.
     """
     if not log.exists():
         return {}
@@ -223,6 +224,7 @@ def _last_records(log: Path) -> dict[str, dict[str, Any]]:
             if not (isinstance(record, dict) and isinstance(record.get("source_id"), str)):
                 msg = f"{log.as_posix()}:{number} is not a fetch record"
                 raise ValueError(msg)  # noqa: TRY004  # a damaged log: the CLI reports ValueError as one line
+            _collect_digest(history, record, log, number)
             records[record["source_id"]] = record
             numbers[record["source_id"]] = number
     # Only the last record per source is used, so only those get the full check: it costs
@@ -232,6 +234,14 @@ def _last_records(log: Path) -> dict[str, dict[str, Any]]:
             msg = f"{log.as_posix()}:{numbers[sid]} is not a fetch record"
             raise ValueError(msg)  # a damaged log: the CLI reports ValueError as one line
     return records
+
+
+def _collect_digest(history: dict[str, set[str]] | None, record: dict[str, Any], log: Path, number: int) -> None:
+    if history is not None and (digests := history.get(record["source_id"])) is not None:
+        if not _is_record(record):
+            msg = f"{log.as_posix()}:{number} is not a fetch record"
+            raise ValueError(msg)
+        digests.add(record["sha256"])
 
 
 def _append(log: Path, record: FetchRecord) -> None:

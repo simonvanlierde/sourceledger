@@ -400,8 +400,10 @@ if problems:
 `record(copy=False)` writes the log and a checksum sidecar. The file stays in the cache.
 Use a fresh processed folder when switching an existing project to this mode. A partial build
 in a reused folder can keep old outputs and descriptor entries. The release checks the cache
-files against their records before publishing and refuses a shipped file with matching
-restricted bytes. The package's fingerprints contain no cache paths.
+files against their records before publishing and refuses a shipped file that matches
+any recorded revision of those restricted sources. Keep the fetch log. If you set a
+custom `log` in `record`, pass it to `release` as well. The package's fingerprints
+contain no cache paths.
 
 `verify` checks only the shipped files by default, so a reader without the cache can use
 `sourceledger verify DIR` offline. Supply `external_inputs` to the library to also verify the
