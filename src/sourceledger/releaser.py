@@ -9,18 +9,31 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote_plus
 
 from sourceledger.builder import DATAPACKAGE, PROCESSED, _by_name, json_bytes
-from sourceledger.ledger import RAW, _digest, current_record
-from sourceledger.manifest import RELEASE_FORMATS, Source, implemented, output_name, printable
-from sourceledger.report import leaves_folder, read_received, validate
+from sourceledger.ledger import (
+    FETCH_LOG,
+    RAW,
+    _current_external_record,
+    _digest,
+    _last_records,
+    _lock,
+    _record,
+    _record_path,
+    current_record,
+)
+from sourceledger.manifest import FILE_FORMAT, RELEASE_FORMATS, Source, implemented, output_name, printable, raw_name
+from sourceledger.report import _terms_problems, leaves_folder, read_received, validate
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Collection, Iterable, Mapping
+
+    from sourceledger.ledger import FetchRecord
 
 _logger = logging.getLogger("sourceledger")
 
@@ -135,7 +148,7 @@ class ValidatorCouldNotRun(OSError):  # noqa: N818
     """A check stopped without reporting findings, such as offline or past its time limit, so it did not check."""
 
 
-def release(
+def release(  # noqa: PLR0913  # the same project paths and options as the preceding stages
     sources: list[Source],
     out_dir: Path,
     *,
@@ -146,6 +159,8 @@ def release(
     output_format: str = "csv",
     name: str | None = None,
     dry_run: bool = False,
+    external_inputs: Mapping[str, Path] | None = None,
+    log: Path = FETCH_LOG,
 ) -> dict[str, Any]:
     """Write a release folder at `out_dir` from a validated build, check it, and return what it holds.
 
@@ -154,6 +169,10 @@ def release(
     when `formats` (any iterable of their names) asks for them, and `SHA256SUMS`, written last.
     The descriptive fields come from `codemeta`. The folder is written beside `out_dir` and moved
     into place only once every check passed, so a refused release leaves nothing at `out_dir`.
+    `external_inputs` maps restricted file source ids to cache files already recorded with
+    `record(copy=False)`. Their checksums and sizes are checked against those records. They
+    need no build output and the package contains their fingerprints, without local paths.
+    Pass the same `log` as `record` so the release can also exclude earlier revisions.
     `dry_run` checks the input and returns what would be written, without writing. `name` is
     passed to `validate`.
 
@@ -171,7 +190,9 @@ def release(
         msg = f"formats must be drawn from {list(RELEASE_FORMATS)}, not {formats!r}"
         raise ValueError(msg)
     formats = [fmt for fmt in RELEASE_FORMATS if fmt in wanted]
-    if problems := validate(sources, raw=raw, processed=processed, output_format=output_format, name=name):
+    external = dict(external_inputs or {})
+    built = _buildable_sources(sources, external, processed)
+    if problems := validate(built, raw=raw, processed=processed, output_format=output_format, name=name):
         raise ReleaseError(problems)
     if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
         msg = f"{out_dir.as_posix()} already exists; a release goes into a new folder"
@@ -180,6 +201,8 @@ def release(
     described = _described(codemeta, formats)
     for fmt in formats:
         _validator_version(_FILES[fmt])
+    records = _external_records(sources, raw, external, checked=dry_run)
+    history = _external_history(log, records)
     shipped, excluded = _split(sources)
     files = [f"{_DATA}/{output_name(s, output_format)}" for s in shipped]
     files += [DATAPACKAGE, *(_FILES[fmt] for fmt in formats), SUMS]
@@ -197,16 +220,39 @@ def release(
         return result
     folder = _part_folder(out_dir)
     try:
-        _write(folder, sources, described, formats, raw=raw, processed=processed, output_format=output_format)
-        _refuse_restricted(folder, out_dir, sources, raw, processed, output_format)
+        _write(folder, sources, described, formats, records, raw=raw, processed=processed, output_format=output_format)
+        _refuse_restricted(folder, out_dir, sources, raw, processed, output_format, external_history=history)
         problems, result["validators"] = check_release(folder)
         if problems:
             raise ValidatorFailed(problems, result["validators"])
-        _place(folder, out_dir)
+        _promote(folder, out_dir, sources, raw, log, external, records, history)
     finally:
         if folder.exists():
             shutil.rmtree(folder)
     return result
+
+
+def _promote(
+    folder: Path,
+    out_dir: Path,
+    sources: list[Source],
+    raw: Path,
+    log: Path,
+    external: Mapping[str, Path],
+    records: Mapping[str, FetchRecord],
+    history: Mapping[str, set[str]],
+) -> None:
+    """Hash the supplied cache files, then keep the recorded history stable through promotion."""
+    changed = "an external input was re-recorded during release; re-run release"
+    if _external_records(sources, raw, external, checked=True) != records:
+        raise ReleaseError([changed])
+    with _lock(raw) if records else nullcontext():
+        if records and (
+            _external_records(sources, raw, external, checked=False) != records
+            or _external_history(log, records) != history
+        ):
+            raise ReleaseError([changed])
+        _place(folder, out_dir)
 
 
 def _place(folder: Path, out_dir: Path) -> None:
@@ -254,11 +300,31 @@ def _split(sources: list[Source]) -> tuple[list[Source], list[Source]]:
     return shipped, [s for s in implemented(sources) if s not in shipped]
 
 
+def _buildable_sources(sources: list[Source], external: Mapping[str, Path], processed: Path) -> list[Source]:
+    """Validate the terms of excluded cache files before checking the built sources as usual."""
+    if not external:
+        return sources
+    eligible = {
+        s["id"]: s for s in implemented(sources) if s.get("format") == FILE_FORMAT and s.get("redistribute") is False
+    }
+    if unknown := external.keys() - eligible.keys():
+        raise ReleaseError(
+            [f"{sid}: an external input must be an implemented restricted file source" for sid in sorted(unknown)]
+        )
+    if problems := [problem for sid in external for problem in _terms_problems(eligible[sid])]:
+        raise ReleaseError(problems)
+    package = processed / DATAPACKAGE
+    if not package.is_file():
+        raise ReleaseError([f"{package.as_posix()} is missing; re-run build"])
+    return [s for s in sources if s["id"] not in external]
+
+
 def _write(
     folder: Path,
     sources: list[Source],
     described: dict[str, Any],
     formats: Collection[str],
+    inputs: Mapping[str, FetchRecord],
     *,
     raw: Path,
     processed: Path,
@@ -271,13 +337,18 @@ def _write(
         name = output_name(source, output_format)
         shutil.copyfile(processed / name, folder / _DATA / name)
     package = _package(processed, shipped)
+    package.pop("excluded_inputs", None)
+    if inputs:
+        package["excluded_inputs"] = {
+            sid: {"sha256": record.sha256, "bytes": record.bytes} for sid, record in inputs.items()
+        }
     (folder / DATAPACKAGE).write_bytes(json_bytes(package))
     if _FORMAT_ROCRATE in formats:
-        records = {s["id"]: current_record(s, raw) for s in implemented(sources)}
+        records = {**inputs, **{s["id"]: current_record(s, raw) for s in implemented(sources) if s["id"] not in inputs}}
         (folder / _ROCRATE).write_bytes(json_bytes(_ro_crate(described, package, shipped, excluded, records)))
     if _FORMAT_CROISSANT in formats:
         (folder / _CROISSANT).write_bytes(json_bytes(_croissant(described, package)))
-    _write_sums(folder)
+    _write_sums(folder, package["resources"])
 
 
 def check_release(folder: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -441,9 +512,25 @@ def _files(folder: Path) -> list[str]:
     return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / SUMS)
 
 
-def _write_sums(folder: Path) -> None:
+def _write_sums(folder: Path, resources: list[dict[str, Any]]) -> None:
     """SHA256SUMS for every other file, as `sha256sum -b` prints it, so `sha256sum -c` checks the folder."""
-    lines = "".join(f"{_digest(folder / name)} *{name}\n" for name in _files(folder))
+    digests = {name: _digest(folder / name) for name in _files(folder)}
+    listed = {resource["path"]: resource for resource in resources}
+    staged = {name for name in digests if name.startswith(f"{_DATA}/")}
+    if staged != listed.keys():
+        raise ReleaseError(["the staged files differ from the built resource paths; re-run build"])
+    if changed := [
+        f"{name}: the staged file does not match the built resource; re-run build"
+        for name, resource in listed.items()
+        if (
+            type(resource.get("bytes")),
+            resource.get("bytes"),
+            resource.get("hash"),
+        )
+        != (int, (folder / name).stat().st_size, f"sha256:{digests[name]}")
+    ]:
+        raise ReleaseError(changed)
+    lines = "".join(f"{digest} *{name}\n" for name, digest in digests.items())
     (folder / SUMS).write_bytes(lines.encode())
 
 
@@ -480,20 +567,67 @@ def _sums_problems(folder: Path) -> list[str]:
     return problems
 
 
+def _external_records(
+    sources: list[Source], raw: Path, external: Mapping[str, Path], *, checked: bool
+) -> dict[str, FetchRecord]:
+    """Read the hash-only records, optionally checking the cache files themselves."""
+    records = {}
+    for source in implemented(sources):
+        sid = source["id"]
+        if sid not in external:
+            continue
+        try:
+            records[sid] = (
+                _current_external_record(source, raw, external[sid]) if checked else _record(source, raw, external=True)
+            )
+        except (OSError, ValueError) as error:
+            raise ReleaseError([str(error)]) from error
+    return records
+
+
+def _external_history(log: Path, records: Mapping[str, FetchRecord]) -> dict[str, set[str]]:
+    """The digests of every recorded revision for each of this release's external inputs."""
+    history: dict[str, set[str]] = {sid: set() for sid in records}
+    if history:
+        try:
+            _last_records(log, history=history)
+        except (OSError, ValueError) as error:
+            raise ReleaseError([str(error)]) from error
+        if missing := [sid for sid, record in records.items() if record.sha256 not in history[sid]]:
+            raise ReleaseError(
+                [f"{sid}: external input is missing from {log}; use the log passed to record" for sid in missing]
+            )
+    return history
+
+
 def _refuse_restricted(
-    folder: Path, shown: Path, sources: list[Source], raw: Path, processed: Path, output_format: str
+    folder: Path,
+    shown: Path,
+    sources: list[Source],
+    raw: Path,
+    processed: Path,
+    output_format: str,
+    *,
+    external_history: Mapping[str, set[str]] | None = None,
 ) -> None:
     """RestrictedSourceError when any file in `folder` has the bytes of a restricted source's raw file or output.
 
     The restricted sources are read from `sources` here, not taken from `_split`, so a bug that
     ships one cannot also clear it. Each problem names the file as it would be under `shown`.
     """
-    banned = {}
+    external = external_history or {}
+    banned = {digest: sid for sid, digests in external.items() for digest in digests}
     for source in implemented(sources):
         if source.get("redistribute") is True:
             continue
-        record = current_record(source, raw)
-        banned[record.sha256] = source["id"]
+        sid = source["id"]
+        if sid not in external:
+            banned[current_record(source, raw).sha256] = sid
+        else:
+            if _record_path(source, raw).is_file():
+                banned[_record(source, raw, historical=True).sha256] = sid
+            if (old_raw := raw / raw_name(source)).is_file():
+                banned[_digest(old_raw)] = sid
         out = processed / output_name(source, output_format)
         if out.is_file():
             banned[_digest(out)] = source["id"]
