@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+    inputs:
+      pilot:
+        description: Compare one runner with two shards on the same commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ concurrency:
 jobs:
   python:
     name: "mutation: python"
+    if: ${{ !inputs.pilot }}
     runs-on: ubuntu-latest
     # About 6,000 mutants take 46 minutes on 12 cores; a 4-core runner needs well over an hour.
     timeout-minutes: 180
@@ -47,6 +53,69 @@ jobs:
 
       - run: uv sync --locked
       - run: just py-mutation
+
+  pilot:
+    name: "mutation pilot: ${{ matrix.part }}"
+    if: ${{ inputs.pilot }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: control
+            patterns: ""
+          # Estimated test seconds from a full run: 37,397 and 38,160.
+          - part: shard-1
+            patterns: "sourceledger.builder.* sourceledger.comparison.* sourceledger.manifest.* sourceledger.releaser.* sourceledger.report.*"
+          - part: shard-2
+            patterns: "sourceledger.cli.* sourceledger.fetcher.* sourceledger.ledger.*"
+    env:
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+      MUTATION_PATTERNS: ${{ matrix.patterns }}
+    steps:
+      - name: Record runner start
+        run: printf 'PILOT_STARTED=%s\n' "$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "0.13.9"
+      - run: uv sync --locked
+      - name: Run mutations
+        shell: bash
+        run: |
+          read -r -a patterns <<< "$MUTATION_PATTERNS"
+          mkdir mutation-result
+          uv run --locked mutmut run "${patterns[@]}"
+          uv run --locked mutmut results --all true > mutation-result/results.txt
+          printf '%s %s\n' "$PILOT_STARTED" "$(date +%s)" > mutation-result/timing.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-pilot-${{ matrix.part }}
+          path: mutation-result/
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: "mutation pilot: compare"
+    needs: [pilot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-pilot-*
+          path: mutation-pilot
+      - name: Compare coverage, baseline and runtime
+        shell: bash
+        run: python3 .github/scripts/compare-mutation-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   notify:
     # Weekly only. Opens one issue, or comments on the open one, when a job above fails.
