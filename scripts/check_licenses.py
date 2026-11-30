@@ -25,6 +25,8 @@ ALLOWED = frozenset(
         "CC0-1.0",
         "CDLA-Permissive-2.0",
         "ISC",
+        # enum-tools, via roc-validator in the release extra: LGPL lets an MIT project import it.
+        "LGPL-3.0-or-later",
         "MIT",
         "MIT-0",
         "MIT-CMU",

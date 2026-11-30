@@ -61,10 +61,10 @@ jobs:
       # for known vulnerabilities and deprecated or quarantined projects. Still
       # experimental in uv, hence the preview flag.
       - run: uv audit --locked --preview-features audit-command
-      # Lists the license of each locked package that ships (the xlsx and parquet extras and workspace
-      # member, no dependency groups), read from the metadata installed in a throwaway environment, and fails on
+      # Lists the license of each locked package that ships (every extra and workspace member,
+      # no dependency groups), read from the metadata installed in a throwaway environment, and fails on
       # one MIT cannot take. The allow-list is in scripts/check_licenses.py.
-      - run: uv run --locked --isolated --no-default-groups --extra xlsx --extra parquet --all-packages python scripts/check_licenses.py
+      - run: uv run --locked --isolated --no-default-groups --all-extras --all-packages python scripts/check_licenses.py
 
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
