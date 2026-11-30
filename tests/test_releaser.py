@@ -311,19 +311,20 @@ def test_release_verifies_an_excluded_input_without_copying_it(
     assert sourceledger.verify(released, external_inputs=inputs) == ["secret: could not read the excluded input"]
 
 
-@pytest.mark.parametrize("phase", ["copy", "check", "hash"])
+@pytest.mark.parametrize("phase", ["copy", "check", "hash", "history"])
 def test_release_refuses_an_external_input_rerecorded_during_staging(
     tmp_path: Path, external_project: list[manifest_mod.Source], monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
     raw, processed, released = (tmp_path / name for name in ("raw", "processed", "release"))
     cache = tmp_path / "private-cache.bin"
     output = tmp_path / "shareable.bin"
+    log = raw / "fetches.jsonl"
     copyfile, check = releaser.shutil.copyfile, releaser.check_release
     current = releaser._current_external_record  # noqa: SLF001
 
     def refresh() -> None:
         cache.write_bytes(output.read_bytes())
-        sourceledger.record(external_project[1], cache, copy=False, raw=raw, log=raw / "fetches.jsonl")
+        sourceledger.record(external_project[1], cache, copy=False, raw=raw, log=log)
 
     def refresh_during_copy(src: Path, dst: Path) -> Path:
         written = copyfile(src, dst)
@@ -336,7 +337,14 @@ def test_release_refuses_an_external_input_rerecorded_during_staging(
 
     def refresh_after_hash(source: manifest_mod.Source, raw_dir: Path, path: Path) -> sourceledger.FetchRecord:
         record = current(source, raw_dir, path)
-        refresh()
+        if phase == "history":
+            # A recorder can stop after appending to the log but before replacing its sidecar.
+            latest = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+            latest["sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(latest) + "\n")
+        else:
+            refresh()
         return record
 
     if phase == "copy":
@@ -355,9 +363,29 @@ def test_release_refuses_an_external_input_rerecorded_during_staging(
             processed=processed,
             name="example",
             external_inputs={"secret": cache},
-            log=raw / "fetches.jsonl",
+            log=log,
         )
     assert not released.exists()
+
+
+def test_release_rejects_a_damaged_earlier_external_record(
+    tmp_path: Path,
+    external_project: list[manifest_mod.Source],
+) -> None:
+    raw = tmp_path / "raw"
+    log = raw / "fetches.jsonl"
+    previous = json.dumps({"source_id": "secret", "sha256": "invalid"})
+    log.write_text(previous + "\n" + log.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(sourceledger.ReleaseError, match=r"fetches\.jsonl:1 is not a fetch record"):
+        sourceledger.release(
+            external_project,
+            tmp_path / "release",
+            raw=raw,
+            processed=tmp_path / "processed",
+            name="example",
+            log=log,
+            external_inputs={"secret": tmp_path / "private-cache.bin"},
+        )
 
 
 def test_release_checks_the_recorded_size_of_an_external_input(
@@ -480,18 +508,34 @@ def test_an_external_input_cannot_ship_under_another_name(tmp_path: Path, old_ra
     assert not released.exists()
 
 
-def test_release_checks_the_copied_output_against_the_package(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("change", ["bytes", "path", "size"])
+def test_release_checks_the_copied_output_against_the_package(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+) -> None:
     processed = Path("data/processed")
     copy = shutil.copyfile
 
     def replace_then_copy(src: Path, dst: Path) -> Path:
         if src == processed / "open.csv":
-            src.write_bytes(b"a concurrently rebuilt file")
+            if change == "bytes":
+                src.write_bytes(b"a concurrently rebuilt file")
+            else:
+                descriptor = processed / "datapackage.json"
+                package = json.loads(descriptor.read_text(encoding="utf-8"))
+                resource = next(resource for resource in package["resources"] if resource["name"] == "open")
+                if change == "path":
+                    resource["path"] = "other.csv"
+                else:
+                    resource["bytes"] += 1
+                descriptor.write_text(json.dumps(package), encoding="utf-8")
         return copy(src, dst)
 
     monkeypatch.setattr(shutil, "copyfile", replace_then_copy)
     sources = manifest_mod.load_manifest()
-    with pytest.raises(sourceledger.ReleaseError, match="does not match the built resource"):
+    expected = "staged files differ" if change == "path" else "does not match the built resource"
+    with pytest.raises(sourceledger.ReleaseError, match=expected):
         sourceledger.release(sources, project / OUT)
     assert not (project / OUT).exists()
 
