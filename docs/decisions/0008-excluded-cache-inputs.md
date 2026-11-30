@@ -5,7 +5,7 @@
 
 ## Context
 
-The census keeps a 169 GB cache of files it cannot redistribute. The release only needs their fingerprints.
+The [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census), which reads contributor roles from open-access papers, keeps a 169 GB cache of files it cannot redistribute. The release only needs their fingerprints.
 Copying the cache through both `raw` and `processed` takes disk space without adding release data.
 
 ## Decision
@@ -24,4 +24,6 @@ to `verify`. Received metadata supplies fingerprints and IDs. Only the caller su
 The independent redistribution check from decision 0006 refuses a shipped file with the same bytes
 as a restricted input. It uses the fetch log for earlier revisions of excluded cache files and also
 checks any old raw copy kept during migration. When switching to hash-only recording, use a fresh
-processed folder so older build outputs stay out of the release.
+processed folder so older build outputs stay out of the release. While the separate sidecar exists,
+`build`, `validate` and a release without the source's cache path refuse the source, so the old copy
+is never built as the current version. Recording or fetching a copy again removes that sidecar.

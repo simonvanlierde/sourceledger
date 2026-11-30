@@ -82,6 +82,12 @@ def test_every_schema_line_names_the_published_schema() -> None:
     assert set(urls) == {SCHEMA["$id"].replace("/main/", f"/v{version('sourceledger')}/")}
 
 
+def test_the_pudl_example_pins_this_version() -> None:
+    """A release bumps the example's inline pin with the schema links, so readers run what the docs describe."""
+    script = (ROOT / "docs" / "examples" / "pudl-revisions" / "generation.py").read_text(encoding="utf-8")
+    assert re.findall(r'"sourceledger==([^"]+)"', script) == [version("sourceledger")]
+
+
 def test_the_starter_example_is_the_quick_start_one() -> None:
     """`init` writes the README's example, commented out, so running the quick start covers both."""
     example = manifest_mod._STARTER[manifest_mod._STARTER.index("# [[source]]") :]  # noqa: SLF001

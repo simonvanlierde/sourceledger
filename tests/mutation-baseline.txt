@@ -48,7 +48,7 @@ sourceledger.cli.x__parser__mutmut_6  allow_abbrev=None is falsy, the same as Fa
 sourceledger.cli.x__parser__mutmut_77  add_help=None is falsy, the same as False
 sourceledger.cli.x__parser__mutmut_93  add_help=None is falsy, the same as False
 sourceledger.cli.x__record_stage__mutmut_17  closefd=None is falsy, the same as False
-sourceledger.cli.x_main__mutmut_28  the parser and the argv fallback recognize --json only after the stage and before --
+sourceledger.cli.x_main__mutmut_28  args=None takes the argv fallback, which finds --json where the parser does: after the stage, before --, unabbreviated
 sourceledger.cli.x_main__mutmut_33  level=None leaves basicConfig's default, WARNING
 sourceledger.cli.x_main__mutmut_35  basicConfig with no level leaves the root logger at its default, WARNING
 sourceledger.fetcher.x__archive__mutmut_18  HTTP header names are case-insensitive
@@ -109,8 +109,8 @@ sourceledger.ledger.x__last_line_start__mutmut_13  reads more at once; finds the
 sourceledger.ledger.x__last_line_start__mutmut_3  differs only for a one-byte first line, which is not JSON
 sourceledger.ledger.x__last_records__mutmut_19  the line is the batch's last, so both end the loop
 sourceledger.ledger.x__log_new_version__mutmut_31  `logged[id]` is read only before that id's own log line, and ids are unique, so the stored value is never read
-sourceledger.ledger.x__record__mutmut_14  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
-sourceledger.ledger.x__record__mutmut_16  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
+sourceledger.ledger.x__record__mutmut_29  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
+sourceledger.ledger.x__record__mutmut_31  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.ledger.x__recorded_url__mutmut_17  for the source's own URL `_served_from` returns "" anyway, the same as the else branch
 sourceledger.ledger.x_log_version__mutmut_28  the flag is implied by `stated`, which is empty exactly when recorded_at is unset, so tuples differ either way
 sourceledger.ledger.x_log_version__mutmut_29  the flag is implied by `stated`, which is empty exactly when recorded_at is unset, so tuples differ either way
@@ -136,14 +136,8 @@ sourceledger.report.x__scan__mutmut_19  the default text encoding is UTF-8 on Li
 sourceledger.report.x__scan__mutmut_22  codec names are case-insensitive: "UTF-8" is utf-8
 sourceledger.report.x__url__mutmut_16  [-1] of rsplit is the same for any maxsplit of 1 or more, and for the default (all splits)
 sourceledger.report.x__url__mutmut_19  [-1] of rsplit is the same for any maxsplit of 1 or more
-sourceledger.report.x_read_received__mutmut_10  O_NONBLOCK exists on POSIX, so the default is unused; Windows has no pipes to open here
-sourceledger.report.x_read_received__mutmut_13  O_NONBLOCK exists on POSIX, so the default is unused; Windows has no pipes to open here
-sourceledger.report.x_read_received__mutmut_16  O_NONBLOCK exists on POSIX, so the default is unused; Windows has no pipes to open here
-sourceledger.report.x_read_received__mutmut_17  O_BINARY exists only on Windows, where it stops CRLF translation; Linux gets the default 0 either way
-sourceledger.report.x_read_received__mutmut_23  O_BINARY exists only on Windows, where it stops CRLF translation; Linux gets the default 0 either way
-sourceledger.report.x_read_received__mutmut_24  O_BINARY exists only on Windows, where it stops CRLF translation; Linux gets the default 0 either way
-sourceledger.report.x_read_received__mutmut_39  reading all of it still fails the size check; only the memory bound differs, which no test can see
-sourceledger.report.x_read_received__mutmut_41  one byte past the limit is enough to see it is over; two give the same answer
+sourceledger.report.x_read_received__mutmut_3  reading all of it still fails the size check; only the memory bound differs, which no test can see
+sourceledger.report.x_read_received__mutmut_5  one byte past the limit is enough to see it is over; two give the same answer
 sourceledger.report.x_report__mutmut_126  fallback for a key build always writes (path is checked to be a string above)
 sourceledger.report.x_report__mutmut_128  fallback for a key build always writes (path is checked to be a string above)
 sourceledger.report.x_report__mutmut_131  fallback for a key build always writes

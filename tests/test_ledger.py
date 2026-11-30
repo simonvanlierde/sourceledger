@@ -528,6 +528,19 @@ def test_record_refuses_what_is_not_a_regular_file(tmp_path: Path) -> None:
     assert not RAW.parent.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="no FIFOs on Windows")
+@pytest.mark.usefixtures("upstream")
+def test_a_pipe_swapped_in_after_the_check_is_refused_without_waiting(tmp_path: Path) -> None:
+    """The copy opens without blocking, so a pipe that replaced the file cannot hold the lock."""
+    fifo = tmp_path / "pipe"
+    os.mkfifo(fifo)
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    with pytest.raises(ValueError, match=f"^{re.escape(fifo.as_posix())} is not a regular file$"):
+        ledger._take_in(_source(), fifo, raw)  # noqa: SLF001
+    assert list(raw.iterdir()) == []
+
+
 def test_record_refuses_an_unimplemented_source(upstream: Path) -> None:
     with pytest.raises(ValueError, match="only an implemented source"):
         ledger.record(manifest_mod.load_manifest()[1], upstream, retrieved_at=WHEN)

@@ -6,7 +6,6 @@ import csv
 import json
 import os
 import re
-import stat
 from html import escape
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
@@ -312,13 +311,7 @@ def read_received(path: Path) -> bytes:
     Checked on the open file, not the name, so a pipe swapped in after a check cannot hang the read,
     and a link to /dev/zero cannot fill memory. FileNotFoundError when it is missing.
     """
-    # O_NONBLOCK: opening a pipe would otherwise wait for a writer, before the check could refuse it.
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
-    with os.fdopen(fd, "rb") as fh:
-        info = os.fstat(fh.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            msg = f"{path.as_posix()} is not a regular file"
-            raise ValueError(msg)
+    with _open_regular(path) as (fh, _):
         data = fh.read(RECEIVED_MAX_BYTES + 1)
     if len(data) > RECEIVED_MAX_BYTES:
         msg = f"{path.as_posix()} is larger than {RECEIVED_MAX_BYTES:,} bytes"
