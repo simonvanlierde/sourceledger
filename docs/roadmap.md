@@ -42,7 +42,7 @@ case with stable source identifiers and domain-specific comparison rules.
 | Existing workbook pipeline | Keep its workbook reader and supplement steps. Check that release and verification cover a pipeline with different inputs and reuse terms. |
 | [project-templates](https://github.com/simonvanlierde/project-templates) | Share a proven verification example through the existing data-pipeline template. Render a fresh project and run the example there before updating the template. |
 | [citesync](https://github.com/simonvanlierde/citesync) | Keep software citation files in sync with citesync. Pass dataset-specific CodeMeta to the existing [release command](reference.md#release-a-dataset) when the dataset has its own DOI or licence. |
-| [CRediT Matrix](https://github.com/simonvanlierde/credit-matrix/tree/main/integrations/ro-crate) | Test its attribution fragment against a dataset release once the census has a frozen input extract. Check profile compatibility and validate the combined RO-Crate before documenting the recipe. |
+| [CRediT Matrix](https://github.com/simonvanlierde/credit-matrix/tree/main/integrations/ro-crate) | Test its attribution fragment against a dataset release once the [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census) has a frozen input extract. Check profile compatibility and validate the combined RO-Crate before documenting the recipe. |
 
 ## By the end of 2027 · Verify adoption across projects
 

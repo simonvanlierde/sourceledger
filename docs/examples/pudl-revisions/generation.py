@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["sourceledger==0.6.0", "pyarrow==26.0.1"]
+# dependencies = ["sourceledger==0.7.0", "pyarrow==26.0.1"]
 # ///
 """Build a downstream table from each recorded PUDL release."""
 

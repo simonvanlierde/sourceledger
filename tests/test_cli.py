@@ -1230,8 +1230,8 @@ def _left_behind() -> list[str]:
 
 
 def _reading_stdin() -> bool:
-    """`record ID -` is in its read: the spool file is there, or (before spooling) the lock is."""
-    return any(Path("spool").iterdir()) or Path("data/raw/.lock").exists()
+    """`record ID -` is in its read: the spool file is there. It is made before the lock is taken."""
+    return any(Path("spool").iterdir())
 
 
 def _wait_for(ready: Callable[[], bool]) -> None:
@@ -1420,7 +1420,7 @@ def test_partial_fetch_prints_success_before_final_error(project: Path) -> None:
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
+        encoding="utf-8",  # entry() writes UTF-8; Windows would decode with its code page
         check=False,
     )
     assert result.returncode == 3

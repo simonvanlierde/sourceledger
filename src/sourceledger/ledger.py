@@ -382,6 +382,10 @@ def _commit(
     # run fetches in full, so a crash in between loses nothing.
     fields = _log_new_version(log, logged, record)
     _write_atomic(_record_path(source, raw, external=temp is None), (json.dumps(fields, indent=2) + "\n").encode())
+    if temp is not None:
+        # A copy now holds the bytes, so a copy=False sidecar left from before no longer names them.
+        # The other way round the old copy stays: the release refuses its bytes (decision 0008).
+        _record_path(source, raw, external=True).unlink(missing_ok=True)
     return fields
 
 
@@ -476,7 +480,7 @@ def record_file(  # noqa: PLR0913  # record()'s arguments, and the CLI's before 
     now = datetime.now(UTC)
     downloaded = "" if retrieved_at is None else _timestamp(_aware(sid, retrieved_at, now))
     name = path.as_posix() if isinstance(path, Path) else "stdin"
-    # Checked before opening: opening a named pipe waits for a writer, here with the lock held.
+    # Checked first to name the source; the open itself refuses a pipe swapped in after this check.
     if isinstance(path, Path) and not stat.S_ISREG(path.stat().st_mode):
         msg = f"{sid}: {name} is not a regular file"
         raise ValueError(msg)
@@ -551,7 +555,7 @@ def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Pa
             return (*_copy(src, None, source, math.inf), None)
     fd, name = tempfile.mkstemp(dir=raw, prefix=f".{source['id']}.", suffix=".part")
     try:
-        with os.fdopen(fd, "wb") as fh, path.open("rb") as src:
+        with os.fdopen(fd, "wb") as fh, _open_regular(path) as (src, _):
             digest, size = _copy(src, fh, source, math.inf)  # a local copy has no time budget
     except BaseException:
         Path(name).unlink(missing_ok=True)
@@ -563,11 +567,17 @@ def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Pa
 def _open_regular(path: Path) -> Generator[tuple[BufferedReader, os.stat_result]]:
     """Open a caller-supplied cache file without waiting on a FIFO swapped into its place."""
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    # Checked on the descriptor: open() on a directory's descriptor fails with only the fd number.
+    try:
+        info = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        raise
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        msg = f"{path.as_posix()} is not a regular file"
+        raise ValueError(msg)
     with open(fd, "rb") as stream:  # noqa: PTH123  # fd is an open descriptor
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            msg = "the input must be a regular file"
-            raise ValueError(msg)
         yield stream, info
 
 
@@ -743,7 +753,16 @@ def _record_path(source: Source, raw: Path, *, external: bool = False) -> Path:
 
 
 def _record(source: Source, raw: Path, *, external: bool = False, historical: bool = False) -> FetchRecord:
-    """Read a sidecar, checking the current request unless only its historical fingerprint is needed."""
+    """Read a sidecar, checking the current request unless only its historical fingerprint is needed.
+
+    Raises ValueError for the copy's sidecar of a source last recorded with copy=False: its bytes
+    are in the caller's cache, and a copy left from an earlier fetch is not the recorded version.
+    """
+    if not external and not historical and _record_path(source, raw, external=True).is_file():
+        msg = (
+            f"{source['id']} is recorded with copy=False; pass external_inputs to release, or leave it out with --only"
+        )
+        raise ValueError(msg)
     name = raw_name(source)
     sidecar = _record_path(source, raw, external=external)
     fields = json.loads(sidecar.read_text(encoding="utf-8"))

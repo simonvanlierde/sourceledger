@@ -8,6 +8,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -618,6 +619,44 @@ def test_external_verification_uses_only_the_callers_paths(tmp_path: Path) -> No
     assert sourceledger.verify(released, external_inputs={"first": second, "second": first}) == [
         "first: excluded input does not match its byte count",
     ]
+
+
+def test_switching_to_copy_false_retires_the_copy_until_a_copy_is_recorded_again(tmp_path: Path) -> None:
+    """The copy=False record is the current one: a default build must not ship the older copy."""
+    raw, processed = tmp_path / "raw", tmp_path / "processed"
+    log = raw / "fetches.jsonl"
+    cache = tmp_path / "private-cache.bin"
+    _write_manifest(tmp_path, open_file="open.bin")
+    sources = manifest_mod.load_manifest(tmp_path / "sources.toml")
+    cache.write_bytes(b"the first revision")
+    sourceledger.record(sources[1], cache, raw=raw, log=log)
+    cache.write_bytes(SECRET)
+    sourceledger.record(sources[1], cache, copy=False, raw=raw, log=log)
+    refusal = r"^secret is recorded with copy=False; pass external_inputs to release, or leave it out with --only$"
+    with pytest.raises(ValueError, match=refusal):
+        sourceledger.build(sources, only=["secret"], raw=raw, processed=processed, name="example")
+    assert sourceledger.status(sources, log=log)
+    sourceledger.record(sources[1], cache, raw=raw, log=log)
+    assert not (raw / "secret.bin.external.json").exists()
+    sourceledger.build(sources, only=["secret"], raw=raw, processed=processed, name="example")
+    assert (processed / "secret.bin").read_bytes() == SECRET
+
+
+def test_release_names_an_excluded_input_that_is_not_a_file(
+    tmp_path: Path, external_project: list[manifest_mod.Source]
+) -> None:
+    folder = tmp_path / "a-folder"
+    folder.mkdir()
+    with pytest.raises(sourceledger.ReleaseError, match=f"{re.escape(folder.as_posix())} is not a regular file"):
+        sourceledger.release(
+            external_project,
+            tmp_path / "release",
+            raw=tmp_path / "raw",
+            processed=tmp_path / "processed",
+            name="example",
+            external_inputs={"secret": folder},
+            log=tmp_path / "raw" / "fetches.jsonl",
+        )
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes use a different API on Windows")

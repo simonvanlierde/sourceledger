@@ -203,7 +203,7 @@ every system, also when redirected to a file on Windows.
 | --- | --- |
 | 0 | Done, with nothing to report. `revisions` exits 0 when sources changed: your downstream checks decide what a revision breaks. `report` exits 0 when it writes a report, even one that lists problems. |
 | 1 | Problems found: `validate` or `verify` found at least one, or `release` refused its input or found a problem in the folder. |
-| 2 | Usage error: an unknown stage or option, a missing argument, or an `--only` or `record` id that is not in `sources.toml`, or a `--retrieved-at` that is not an ISO 8601 time. Nothing is written. |
+| 2 | Usage error: an unknown stage or option, a missing argument, or an `--only` or `record` id that is not in `sources.toml`, a `--retrieved-at` that is not an ISO 8601 time, or `record ID -` with no input piped to stdin. Nothing is written. |
 | 3 | Could not run: a missing or invalid file, a failed download, another fetch holding the lock, a validator `release` needs that is not installed or that stopped without a result, or an unexpected error such as a project's parser failing, printed as one `error:` line with its type. When some sources fail to fetch, the others are still written and logged. |
 | 130 | Interrupted with Ctrl-C. The help message explains how to retry. For `record ID -`, check the recorded file and fetch log, then pipe in the input again if needed. With `--json` the report still prints, and `fetch` lists the sources fetched before. The command ends by SIGINT, so a shell loop around it stops too. On Windows it exits 130. `main()` returns 130, so a project's own command calls `sourceledger.entry()` to end by SIGINT ([custom readers](recipes.md#write-a-custom-reader)). |
 
@@ -229,7 +229,7 @@ still appear on stderr. `init`, `attribution` and `report` do not accept `--json
 
 | Command | Result field | Meaning |
 | --- | --- | --- |
-| `fetch` | `records` | One fetch record per source fetched, with the fields of a line in `data/fetches.jsonl` and `new`: `true` when its bytes differ from the last ones logged, and `relogged`: `true` when the same bytes were logged again because they came in another way (fetched after a record or under a new `url` or `vintage`, or recorded with other details), so the outputs need a `build`. A run where some sources failed lists the ones that worked. |
+| `fetch` | `records` | One fetch record per source fetched, with the fields of a line in `data/fetches.jsonl` and `new`: `true` when its bytes differ from the last ones logged, and `relogged`: `true` when the same bytes were logged again because they came in another way (fetched after a record or under a new `url` or `vintage`, or recorded with other details), so the outputs need a `build`. A missing raw file restored from bytes already logged, which the text output marks `fetched`, has both `false`, as an unchanged one does. A run where some sources failed lists the ones that worked. |
 | `record` | `records` | The one record, as for `fetch`. |
 | `status` | `sources` | One object per source, in manifest order. |
 | `build` | `outputs`, `package` | One `{path, rows}` object per file written, with `rows` `null` for a file copied unchanged, and the path of `datapackage.json`. |
@@ -404,7 +404,10 @@ if problems:
 ```
 
 `record(copy=False)` writes the log and a checksum sidecar. The file stays in the cache.
-Use a fresh processed folder when switching an existing project to this mode. A partial build
+From then on `build`, `validate` and a `release` without `external_inputs` refuse the source,
+also on the command line, which cannot record in this mode: run `sourceledger build --only` and
+`sourceledger validate --only` with the other sources, and release from Python. Recording or
+fetching a copy again ends this mode. Use a fresh processed folder when switching an existing project to this mode. A partial build
 in a reused folder can keep old outputs and descriptor entries. The release checks the cache
 files against their records before publishing and refuses a shipped file that matches
 any recorded revision of those restricted sources. Keep the fetch log. If you set a
