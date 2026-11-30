@@ -37,17 +37,17 @@ og-card:
 docs-sync:
     root=$(uv workspace dir --project docs-site) && docs=$(uv workspace dir --project docs-site --package docs-site) && \
         { [ "$root" = "$docs" ] || { echo 'Exclude docs-site in [tool.uv.workspace] in the root pyproject.toml before running just docs-sync.' >&2; exit 1; }; }
-    uv lock --project docs-site
+    uv lock --project docs-site --python 3.14
 
 # Build docs/ into _docs/. --strict fails on any warning, such as a broken link.
 docs:
-    uv run --project docs-site --locked --only-group docs zensical build --strict
+    uv run --project docs-site --python 3.14 --locked --only-group docs zensical build --strict
     uv run --no-project python tests/docs_csp.py
     uv run --no-project python tests/check_docs_site.py
 
 # Serve docs/ at http://localhost:8000, rebuilt on each save.
 docs-serve:
-    uv run --project docs-site --locked --only-group docs zensical serve
+    uv run --project docs-site --python 3.14 --locked --only-group docs zensical serve
 
 # The writer exits 1 whenever it changes a file, so the check that follows decides
 # the result.
@@ -193,7 +193,7 @@ repo-settings:
     if [ -f .github/first-release.md ]; then echo "First-release checklist: gh issue create --title 'First release' --body-file .github/first-release.md"; fi
 # Set the GitHub About description and topics from your answers and the homepage from zensical.toml. Keeps existing topics.
 repo-about:
-    homepage=$(uv run --project docs-site --no-sync python -I -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path("zensical.toml").read_text(encoding="utf-8"))["project"].get("site_url", ""))') && \
+    homepage=$(uv run --no-project python -I -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path("zensical.toml").read_text(encoding="utf-8"))["project"].get("site_url", ""))') && \
         { set --; if [ -n "$homepage" ]; then set -- --homepage "$homepage"; fi; \
           set -- "$@" --description 'Fetch or record the public files a dataset is built from, with a provenance record for every file' --add-topic python; [ "$#" -eq 0 ] || gh repo edit "$@"; }
 
