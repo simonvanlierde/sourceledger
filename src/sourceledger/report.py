@@ -129,7 +129,7 @@ def _output_problems(source: Source, raw: Path, out: Path, resource: dict[str, A
             problems = []
             if expected["hash"] != f"sha256:{record.sha256}":
                 problems.append(f"{out.as_posix()}: differs from the fetched file; re-run build")
-            if resource is not None and resource != expected:
+            if resource is not None and (type(resource.get("bytes")) is not int or resource != expected):
                 package = (out.parent / DATAPACKAGE).as_posix()
                 problems.append(f"{package} describes an earlier build of {out.as_posix()}; re-run build")
             return problems

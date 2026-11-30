@@ -1142,12 +1142,18 @@ def test_validate_hashes_each_file_output_once(tmp_path: Path, monkeypatch: pyte
     assert len([p for p in hashed if p.parent == Path("data/processed")]) == count
 
 
-def test_validate_names_the_package_that_describes_an_earlier_file_build(upstream: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("size", [2, 1.0, True])
+def test_validate_names_the_package_that_describes_an_earlier_file_build(
+    upstream: Path,
+    tmp_path: Path,
+    size: object,
+) -> None:
+    upstream.write_bytes(b"a")
     _manifest(tmp_path, upstream.as_uri(), terms=f'{TERMS}\nformat = "file"')
     assert _run("fetch", "build") == [0, 0]
     package = Path("data/processed/datapackage.json")
     described = json.loads(package.read_text(encoding="utf-8"))
-    described["resources"][0]["bytes"] += 1
+    described["resources"][0]["bytes"] = size
     package.write_text(json.dumps(described), encoding="utf-8", newline="")
     assert report_mod.validate(manifest_mod.load_manifest()) == [
         "data/processed/datapackage.json describes an earlier build of data/processed/example.csv; re-run build"
