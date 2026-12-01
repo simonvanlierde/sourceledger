@@ -1,7 +1,29 @@
 @font-face {
-  font-family: Arimo;
-  src: url("fonts/arimo.woff2") format("woff2");
-  font-weight: 400 700;
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-400-italic-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/plex-sans-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 :root > * {
@@ -16,17 +38,14 @@
   --sl-on-panel: var(--docs-on-panel);
   --sl-signal: var(--docs-signal);
 
-  --color-background: 249 250 252;
-  --color-background-subtle: 238 241 247;
-  --color-backdrop: 249 250 252;
   --md-default-bg-color: var(--sl-paper);
   --md-default-fg-color: var(--sl-ink);
   --md-default-fg-color--light: var(--sl-muted);
   --md-default-fg-color--lighter: var(--sl-rule);
   --md-default-fg-color--lightest: var(--sl-rule);
-  --md-primary-fg-color: var(--sl-ink);
-  --md-primary-bg-color: var(--sl-paper);
-  --md-primary-bg-color--light: var(--sl-paper);
+  --md-primary-fg-color: var(--sl-paper);
+  --md-primary-bg-color: var(--sl-ink);
+  --md-primary-bg-color--light: var(--sl-ink);
   --md-accent-fg-color: var(--sl-link);
   --md-accent-fg-color--transparent: var(--sl-selection);
   --md-typeset-a-color: var(--sl-link);
@@ -40,29 +59,106 @@
   --md-code-hl-function-color: var(--sl-link);
   --md-typeset-table-color: var(--sl-rule);
   --md-typeset-table-color--light: var(--sl-code);
-  --md-text-font: var(--docs-font);
+  --md-text-font-family: var(--docs-font);
+  --md-code-font-family: var(--docs-mono);
 }
-body, .md-header { background: var(--sl-paper); color: var(--sl-ink); }
-.md-typeset h1, .md-typeset h2, .md-typeset h3 { color: var(--sl-ink); }
-.md-banner, .md-nav__link--active { background: var(--sl-selection); color: var(--sl-link); }
-.md-banner a, .md-typeset a { color: var(--sl-link); }
-.md-typeset a { text-decoration: underline; }
-.md-nav__link:hover { color: var(--sl-link); }
-.md-typeset table:not([class]) th { background: var(--sl-code); }
-.provenance-flow { background: var(--sl-panel); color: var(--sl-on-panel); padding: 1rem; }
-.provenance-flow code, .provenance-flow li + li::before { color: var(--sl-signal); }
-::selection { background: var(--sl-selection); color: var(--sl-ink); }
-a:focus-visible, button:focus-visible { outline: 2px solid var(--sl-link); outline-offset: 3px; }
+:root > [data-md-color-scheme="slate"] {
+  --sl-paper: var(--docs-paper-dark);
+  --sl-ink: var(--docs-ink-dark);
+  --sl-muted: var(--docs-muted-dark);
+  --sl-link: var(--docs-accent-dark);
+  --sl-selection: var(--docs-selection-dark);
+  --sl-rule: var(--docs-rule-dark);
+  --sl-code: var(--docs-code-dark);
+}
+body {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+}
+.md-header {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  border-bottom: 2px solid var(--sl-ink);
+  box-shadow: none;
+}
+.md-header__topic,
+.md-typeset h1 {
+  font-family: var(--docs-display);
+  font-weight: 400;
+}
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  color: var(--sl-ink);
+}
+.md-banner,
+.md-nav__link--active {
+  background: var(--sl-selection);
+  color: var(--sl-link);
+}
+.md-banner a,
+.md-typeset a {
+  color: var(--sl-link);
+}
+.md-typeset a {
+  text-decoration: underline;
+}
+.md-nav__link:hover {
+  color: var(--sl-link);
+}
+.md-typeset table:not([class]) th {
+  background: var(--sl-code);
+}
+.provenance-flow {
+  background: var(--sl-panel);
+  color: var(--sl-on-panel);
+  padding: 1rem;
+  border-radius: 2px;
+}
+.provenance-flow code,
+.provenance-flow li + li::before {
+  color: var(--sl-signal);
+}
+::selection {
+  background: var(--sl-selection);
+  color: var(--sl-ink);
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--sl-link);
+  outline-offset: 3px;
+}
 
-.md-typeset .provenance-flow ol { display: flex; gap: 2rem; margin: 0; list-style: none; }
-.provenance-flow li { flex: 1; margin: 0; }
-.provenance-flow li + li::before { content: "→"; }
-.provenance-flow code { background: transparent; }
+.md-typeset .provenance-flow ol {
+  display: flex;
+  gap: 2rem;
+  margin: 0;
+  list-style: none;
+}
+.provenance-flow li {
+  flex: 1;
+  margin: 0;
+}
+.provenance-flow li + li::before {
+  content: "→";
+}
+.provenance-flow code {
+  background: transparent;
+}
 @media (max-width: 44rem) {
-  .md-typeset .provenance-flow ol { flex-direction: column; gap: 1rem; }
-  .provenance-flow li + li::before { content: "↓"; }
+  .md-typeset .provenance-flow ol {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .provenance-flow li + li::before {
+    content: "↓";
+  }
 }
 
 /* Small API notes and the footer need full contrast on their tinted surfaces. */
-.md-typeset small { opacity: 1; }
-.md-copyright { color: var(--sl-ink); }
+.md-typeset small {
+  opacity: 1;
+}
+.md-copyright {
+  color: var(--sl-ink);
+}

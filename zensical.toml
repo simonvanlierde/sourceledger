@@ -24,6 +24,8 @@ extra_javascript = ["assets/docs.js"]
 [project.theme]
 font = false
 custom_dir = "docs-overrides"
+logo = "assets/logo.svg"
+favicon = "assets/favicon.svg"
 features = [
   "content.action.edit",
   "content.code.copy",
@@ -59,7 +61,7 @@ toggle.name = "Switch to system preference"
 # docs-overrides/main.html reads og_image for the link-preview tags. `just og-card` renders the
 # image and puts its hash in this URL, since link previews cache by URL.
 [project.extra]
-og_image = "assets/og.png?v=689a4d623443"
+og_image = "assets/og.png?v=e2a69690"
 # The footer names the project's own links, not the site generator.
 generator = false
 
