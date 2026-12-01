@@ -24,3 +24,4 @@ the old one's status to `superseded by 0007`, naming the new record's number.
 - [0006. A release stage that writes and checks the archive metadata](0006-release-stage.md): accepted
 - [0007. Align rows without choosing comparison policy](0007-align-rows-without-comparison-policy.md): accepted
 - [0008. Keep excluded file inputs in their cache](0008-excluded-cache-inputs.md): accepted
+- [0009. Compare two releases from their metadata](0009-compare-releases.md): accepted
