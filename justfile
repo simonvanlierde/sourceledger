@@ -24,9 +24,8 @@ fmt:
 # Run every git hook over the whole repo, not just staged files.
 hooks:
     prek run -a
-# Check the card at 300 px wide and cropped to the centre square.
-
 # Render docs/og-card.html to the 1200x630 social card image, in each place the page serves it from.
+# Needs Chromium. Check the card at 300 px wide and cropped to the centre square.
 og-card:
     pnpm dlx playwright@1.64.1 install chromium
     pnpm dlx playwright@1.64.1 screenshot --viewport-size=1200,630 "file://$PWD/docs/og-card.html" "$PWD/docs/assets/og.png"
