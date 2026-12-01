@@ -10,7 +10,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Added
 
-- `sourceledger revisions OLD NEW` compares two releases, each a release folder or a `datapackage.json`, with no fetch log: it lists the resources and excluded inputs that were added, removed or changed, and whether the input bytes, the vintage or the output differ. It reads metadata only, so run `verify` on each folder first. `sourceledger.compare_releases()` returns the same entries, and `--json` lists them as `resources` and `excluded_inputs`. `revisions OLD_LOG` is unchanged.
+- [`sourceledger revisions OLD NEW`](docs/reference.md#comparing-releases) compares the resources and excluded inputs in two release descriptors. It shows what was added or removed and which input hashes, vintages or output hashes changed. Use `--json` or `sourceledger.compare_releases()` to get the comparison as structured data.
 
 ### Changed
 

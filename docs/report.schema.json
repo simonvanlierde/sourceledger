@@ -182,16 +182,31 @@
         "resources": {
           "description": "With two releases: one entry per resource, in the newer release's order, then the removed ones in the older release's order.",
           "type": "array",
-          "items": {"$ref": "#/$defs/releaseChange", "required": ["name"], "unevaluatedProperties": false}
+          "items": {
+            "$ref": "#/$defs/releaseChange",
+            "required": ["name"],
+            "properties": {"id": false, "changes": {"propertyNames": {"enum": ["raw_sha256", "vintage", "hash"]}}},
+            "unevaluatedProperties": false
+          }
         },
         "excluded_inputs": {
           "description": "With two releases: one entry per excluded input, ordered as resources are.",
           "type": "array",
-          "items": {"$ref": "#/$defs/releaseChange", "required": ["id"], "unevaluatedProperties": false}
+          "items": {
+            "$ref": "#/$defs/releaseChange",
+            "required": ["id"],
+            "properties": {"name": false, "changes": {"propertyNames": {"enum": ["sha256", "bytes"]}}},
+            "unevaluatedProperties": false
+          }
         }
       },
       "if": {"properties": {"errors": {"maxItems": 0}}},
-      "then": {"anyOf": [{"required": ["revisions"]}, {"required": ["resources", "excluded_inputs"]}]}
+      "then": {
+        "oneOf": [
+          {"required": ["revisions"], "properties": {"resources": false, "excluded_inputs": false}},
+          {"required": ["resources", "excluded_inputs"], "properties": {"revisions": false}}
+        ]
+      }
     },
     "releaseChange": {
       "description": "One resource or excluded input compared across two releases. `changes` holds each changed field with its old and new value, `null` where a release does not state it: raw_sha256, vintage and hash for a resource; sha256 and bytes for an excluded input. It is empty unless `status` is changed.",
@@ -204,13 +219,16 @@
           "type": "object",
           "additionalProperties": {
             "type": "object",
-            "properties": {"old": {}, "new": {}},
+            "properties": {"old": {"type": ["string", "integer", "null"]}, "new": {"type": ["string", "integer", "null"]}},
             "required": ["old", "new"],
             "additionalProperties": false
           }
         }
       },
-      "required": ["status", "changes"]
+      "required": ["status", "changes"],
+      "if": {"properties": {"status": {"const": "changed"}}},
+      "then": {"properties": {"changes": {"minProperties": 1}}},
+      "else": {"properties": {"changes": {"maxProperties": 0}}}
     },
     "release": {
       "description": "A written (or dry-run) release has files, excluded, formats and validators. A refused release, and `--check`, have problems and validators.",

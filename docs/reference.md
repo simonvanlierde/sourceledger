@@ -179,9 +179,9 @@ the other resources and their revisions. Dataset releases preserve this field.
   ones that are not unchanged, and a last line that says the check read metadata only.
   It hashes no file, so run `verify` on each folder first:
   `sourceledger verify v1 && sourceledger verify v2 && sourceledger revisions v1 v2`.
-  It exits 0 whenever both packages parse, changes or not. A path that is not a release
-  folder or a `datapackage.json`, or a file that is not JSON or lists no `resources`, exits 3.
-  A release folder given alone is a usage error. The library function is
+  It exits 0 when both descriptors can be read and their comparison metadata is valid.
+  An unreadable descriptor or invalid comparison metadata exits 3. A single release is
+  a usage error. The library function is
   `compare_releases()`, which returns the same entries as `--json`.
 
 - `status` prints one line per source: its id, status and vintage, when its last logged
@@ -298,7 +298,8 @@ Each is a list in NEW's order, then the entries only OLD has, in OLD's order. An
 `changed`, and `changes`. `changes` is empty unless the status is `changed`. Then it maps each
 differing field to `{"old", "new"}`, with `null` for a value a package does not state. The
 fields are `raw_sha256`, `vintage` and `hash` for a resource, and `sha256` and `bytes` for an
-excluded input. `hash` keeps its `sha256:` prefix.
+excluded input. Hashes and vintages are strings. `hash` keeps its `sha256:` prefix.
+A stated byte count is a non-negative integer.
 
 ### Problems, failures and exit codes
 

@@ -394,7 +394,7 @@ compared metadata only; run `sourceledger verify` on each folder to check its fi
 `verify` hashes the files, so a folder that passes it holds the bytes its package states,
 and `revisions` then says how the two packages differ. Here the output hash equals the raw
 hash because a `format = "file"` source is copied as it is. Neither command reads rows.
-[`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py) [`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py)
+[`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py)
 is a plain script, outside sourceledger, that diffs the two files and carries the change
 into one number:
 

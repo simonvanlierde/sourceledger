@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support import _report
+from jsonschema import Draft202012Validator
+from support import REPORT_SCHEMA, _report
 
 import sourceledger
 from sourceledger.cli import main
@@ -124,15 +125,16 @@ def test_an_excluded_input_without_a_fingerprint_object_differs_from_one_with(tm
     assert entry["changes"] == {"sha256": {"old": None, "new": A}, "bytes": {"old": None, "new": 10}}
 
 
+@pytest.mark.parametrize(("before", "shown"), [(None, "none"), ("sha256:2026", "sha256:2026")])
 def test_text_shows_short_hashes_whole_vintages_and_missing_values(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    before: str | None, shown: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     vintage = "PUDL v2026.10.0, DOI 10.5281/zenodo.23375698"
-    old = _release(tmp_path / "old", [_resource("t", vintage=None)])
+    old = _release(tmp_path / "old", [_resource("t", vintage=before)])
     new = _release(tmp_path / "new", [_resource("t", raw=B, vintage=vintage, digest=B)])
     assert main(["revisions", str(old), str(new)]) == 0
     assert capsys.readouterr().out.splitlines()[0] == (
-        f"changed t: raw_sha256 {A[:12]} -> {B[:12]}; vintage none -> {vintage}; hash {A[:12]} -> {B[:12]}"
+        f"changed t: raw_sha256 {A[:12]} -> {B[:12]}; vintage {shown} -> {vintage}; hash {A[:12]} -> {B[:12]}"
     )
 
 
@@ -208,6 +210,63 @@ def test_json_lists_every_entry_and_matches_the_schema(tmp_path: Path, capsys: p
         "errors": [],
     }
     assert "revisions" not in report
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "status", "field"),
+    [
+        ("resources", "name", "added", "hash"),
+        ("resources", "name", "changed", None),
+        ("resources", "name", "changed", "bytes"),
+        ("excluded_inputs", "id", "changed", "vintage"),
+    ],
+)
+def test_json_schema_rejects_invalid_changes(section: str, key: str, status: str, field: str | None) -> None:
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "stage": "revisions",
+        "errors": [],
+        "resources": [],
+        "excluded_inputs": [],
+    }
+    changes = {field: {"old": None, "new": "value"}} if field is not None else {}
+    report[section].append({key: "x", "status": status, "changes": changes})
+    assert not Draft202012Validator(REPORT_SCHEMA).is_valid(report)
+
+
+@pytest.mark.parametrize(
+    "release_fields", [{"resources": []}, {"excluded_inputs": []}, {"resources": [], "excluded_inputs": []}]
+)
+def test_json_schema_rejects_mixed_revision_modes(release_fields: dict[str, list[Any]]) -> None:
+    report = {"schema_version": 1, "stage": "revisions", "errors": [], "revisions": [], **release_fields}
+    assert not Draft202012Validator(REPORT_SCHEMA).is_valid(report)
+
+
+@pytest.mark.parametrize(
+    ("package", "field"),
+    [
+        ('{"resources": [{"name": "t", "hash": 1e999}]}', "hash"),
+        ('{"resources": [{"name": "t", "sourceledger": {"raw_sha256": false}}]}', "raw_sha256"),
+        ('{"resources": [{"name": "t", "sourceledger": {"vintage": {"year": 2026}}}]}', "vintage"),
+        ('{"resources": [], "excluded_inputs": {"p": {"sha256": 7}}}', "sha256"),
+        ('{"resources": [], "excluded_inputs": {"p": {"bytes": 1e999}}}', "bytes"),
+        ('{"resources": [], "excluded_inputs": {"p": {"bytes": -1}}}', "bytes"),
+        ('{"resources": [], "excluded_inputs": {"p": {"bytes": true}}}', "bytes"),
+    ],
+)
+@pytest.mark.parametrize("invalid_side", ["old", "new"])
+def test_json_rejects_invalid_comparison_fields(
+    package: str, field: str, invalid_side: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = _release(tmp_path / "good", [_resource("t")], {"p": _fingerprint()})
+    bad = tmp_path / "bad.json"
+    bad.write_text(package, encoding="utf-8")
+    paths = (bad, good) if invalid_side == "old" else (good, bad)
+    report = _report(capsys, ["revisions", *map(str, paths), "--json"], 3)
+    message = report["errors"][0]["message"]
+    assert bad.as_posix() in message
+    assert f"{field} must be" in message
+    assert "resources" not in report
 
 
 def test_a_release_given_alone_is_a_usage_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

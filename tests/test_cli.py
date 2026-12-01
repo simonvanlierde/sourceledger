@@ -844,13 +844,14 @@ def test_json_status_keeps_types_and_full_hashes(capsys: pytest.CaptureFixture[s
     [
         ["revisions", "before.jsonl", "--json"],
         ["revisions", "--json", "before.jsonl"],
+        ["revisions", "datapackage.json", "--json"],
     ],
 )
 def test_json_revisions_describes_changed_bytes(
     upstream: Path, capsys: pytest.CaptureFixture[str], args: list[str]
 ) -> None:
     assert _run("fetch") == [0]
-    before = Path("before.jsonl")
+    before = Path(next(arg for arg in args[1:] if arg != "--json"))
     shutil.copyfile(LOG, before)
     old = json.loads(before.read_text(encoding="utf-8"))
     upstream.write_text(FIXTURE + "2022,3.5\n", encoding="utf-8")

@@ -46,9 +46,8 @@ metadata only: it trusts each `datapackage.json` to describe its folder. That tr
 removes, so the chain is `sourceledger verify v1 && sourceledger verify v2 && sourceledger revisions v1 v2`.
 The text output says so on its last line.
 
-`revisions` exits 0 when both packages parse, with or without changes, as the log form does. A path that
-is no release, or a package that is not JSON or lists no `resources`, exits 3, the code for a missing or
-invalid file. One release given alone is a usage error, exit 2.
+`revisions` exits 0 when both packages parse and have valid comparison metadata.
+An unreadable package or invalid comparison metadata exits 3. A single release exits 2.
 
 The `--json` shape is additive: `resources` and `excluded_inputs` lists in place of `revisions`, defined in
 `docs/report.schema.json`. A release made before a field existed reports that field as `null` on its side.
