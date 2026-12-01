@@ -1852,9 +1852,9 @@ def test_max_bytes_bounds_copies_not_a_cache_file_that_is_only_hashed(
     """The cap bounds bytes coming in; an excluded input stays in its cache, so a smaller cap doesn't refuse it."""
     raw, processed, released = (tmp_path / name for name in ("raw", "processed", "release"))
     cache = tmp_path / "private-cache.bin"
-    secret = {**external_project[1], "max_bytes": len(SECRET) // 4}
-    sources = [external_project[0], secret]
-    assert sourceledger.record(secret, cache, copy=False, raw=raw, log=raw / "fetches.jsonl").bytes == len(SECRET)
+    cached = {**external_project[1], "max_bytes": len(SECRET) // 4}
+    sources = [external_project[0], cached]
+    assert sourceledger.record(cached, cache, copy=False, raw=raw, log=raw / "fetches.jsonl").bytes == len(SECRET)
     sourceledger.release(
         sources,
         released,
@@ -1866,6 +1866,6 @@ def test_max_bytes_bounds_copies_not_a_cache_file_that_is_only_hashed(
         dry_run=dry_run,
     )
     assert released.is_dir() is not dry_run
-    copying = {**secret, "redistribute": True}
+    copying = {**cached, "redistribute": True}
     with pytest.raises(ValueError, match=f"exceeds {len(SECRET) // 4} bytes"):
         sourceledger.record(copying, cache, raw=raw, log=raw / "fetches.jsonl")
