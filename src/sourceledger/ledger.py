@@ -11,6 +11,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import stat
 import sys
 import tempfile
@@ -119,6 +120,28 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 @contextlib.contextmanager
+def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[Path]:
+    """A fresh temp name in `folder` (the system temp folder when None), removed if the block raises.
+
+    Only the name is made here; the block creates the file with `_create`. The removal is armed
+    before the file exists, so a Ctrl-C at any point after creation, one inside `mkstemp` included,
+    leaves nothing behind. The name is 64 random bits, so a clash with a foreign file is not a concern.
+    """
+    name = Path(folder or tempfile.gettempdir()) / f"{prefix}{secrets.token_hex(8)}{suffix}"
+    try:
+        yield name
+    except BaseException:
+        name.unlink(missing_ok=True)
+        raise
+
+
+def _create(path: Path) -> IO[bytes]:
+    """`path` opened for writing, new and private to the user, never following a symlink in its place."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    return os.fdopen(os.open(path, flags, 0o600), "wb")
+
+
+@contextlib.contextmanager
 def _replacing(path: Path) -> Generator[IO[bytes]]:
     """A new temp file beside `path` to write; on success it is flushed to disk and renamed over `path`.
 
@@ -126,16 +149,12 @@ def _replacing(path: Path) -> Generator[IO[bytes]]:
     don't share it, and it is created rather than opened, so a symlink in its place is
     never followed. On an error the temp file is removed and `path` is left as it was.
     """
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".part")
-    try:
-        with os.fdopen(fd, "wb") as fh:
+    with _doomed(path.parent, f".{path.name}.", ".part") as temp:
+        with _create(temp) as fh:
             yield fh
             fh.flush()
             os.fsync(fh.fileno())
-        Path(temp).replace(path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+        temp.replace(path)
 
 
 def _copy(response: _Reader, fh: IO[bytes] | None, source: Source, deadline: float) -> tuple[str, int]:
@@ -563,14 +582,9 @@ def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Pa
     if raw is None:
         with _open_regular(path) as (src, _):
             return (*_copy(src, None, source, math.inf), None)
-    fd, name = tempfile.mkstemp(dir=raw, prefix=f".{source['id']}.", suffix=".part")
-    try:
-        with os.fdopen(fd, "wb") as fh, _open_regular(path) as (src, _):
-            digest, size = _copy(src, fh, source, math.inf)  # a local copy has no time budget
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
-    return digest, size, Path(name)
+    with _doomed(raw, f".{source['id']}.", ".part") as temp, _create(temp) as fh, _open_regular(path) as (src, _):
+        digest, size = _copy(src, fh, source, math.inf)  # a local copy has no time budget
+    return digest, size, temp
 
 
 @contextlib.contextmanager
@@ -598,16 +612,16 @@ def _spooled(source: Source, stream: _Reader) -> Generator[Path]:
     Read before the lock is taken, so a slow pipe keeps no other fetch waiting. In the system's
     temp folder, not in `raw`, where a lock holder sweeps `.part` files.
     """
-    fd, name = tempfile.mkstemp(prefix=f"sourceledger-{source['id']}.", suffix=".stdin")
-    try:
-        with os.fdopen(fd, "wb") as out:
-            _, size = _copy(stream, out, source, math.inf)
-        if not size:
-            msg = f"{source['id']}: stdin is empty; the download behind it probably failed"
-            raise ValueError(msg)
-        yield Path(name)
-    finally:
-        Path(name).unlink(missing_ok=True)
+    with _doomed(None, f"sourceledger-{source['id']}.", ".stdin") as name:
+        try:
+            with _create(name) as out:
+                _, size = _copy(stream, out, source, math.inf)
+            if not size:
+                msg = f"{source['id']}: stdin is empty; the download behind it probably failed"
+                raise ValueError(msg)
+            yield name
+        finally:
+            name.unlink(missing_ok=True)
 
 
 # A name holding one of these, or with one of the words below as a part of it (`x-api-key`, `sig`).

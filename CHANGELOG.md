@@ -18,6 +18,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 - `sourceledger build --help` and the main help now say `build` writes `data/processed/datapackage.json`, not a `datapackage.json` in the project root.
 - The documentation site footer now shows the author, the licence and links to GitHub and PyPI. The header lets you switch between system, light and dark themes.
 
+### Fixed
+
+- A Ctrl-C right after `record ID -`, `record`, `fetch` or a build made its temp file could leave the file behind, most often the `sourceledger-ID.*.stdin` spool in the temp folder. The temp file is now removed whenever the run is interrupted.
+
 ## [0.7.0] - 2026-11-30
 
 ### Upgrade notes
