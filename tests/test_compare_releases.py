@@ -193,7 +193,7 @@ def test_json_lists_every_entry_and_matches_the_schema(tmp_path: Path, capsys: p
     new = _release(
         tmp_path / "new",
         [_resource("moved", vintage="v2"), _resource("kept")],
-        {"p": _fingerprint(size=1), "q": _fingerprint()},
+        {"p": _fingerprint(size=0), "q": _fingerprint()},
     )
     report = _report(capsys, ["revisions", str(old), str(new), "--json"], 0)
     assert report == {
@@ -204,7 +204,7 @@ def test_json_lists_every_entry_and_matches_the_schema(tmp_path: Path, capsys: p
             {"name": "kept", "status": "unchanged", "changes": {}},
         ],
         "excluded_inputs": [
-            {"id": "p", "status": "changed", "changes": {"bytes": {"old": 10, "new": 1}}},
+            {"id": "p", "status": "changed", "changes": {"bytes": {"old": 10, "new": 0}}},
             {"id": "q", "status": "unchanged", "changes": {}},
         ],
         "errors": [],
