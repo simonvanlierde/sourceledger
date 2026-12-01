@@ -14,8 +14,8 @@ use_directory_urls = false
 extra_css = ["assets/docs-tokens.css", "assets/docs.css", "assets/brand.css"]
 nav = [
   { "Start here" = "index.md" },
-  { "Worked example" = [{ "Publisher revisions" = "getting-started.md" }, { "Recipes" = "recipes.md" }, { "Where it fits" = "where-it-fits.md" }] },
-  { "Manifest and commands" = [{ "Reference" = "reference.md" }, { "Python API" = "api.md" }, { "Downloads" = "fetching.md" }] },
+  { "Start" = [{ "Publisher revisions" = "getting-started.md" }, { "Where it fits" = "where-it-fits.md" }] },
+  { "Use" = [{ "Recipes" = "recipes.md" }, { "Reference" = "reference.md" }, { "Python API" = "api.md" }, { "Download limits and retries" = "fetching.md" }] },
   { "How it works" = [{ "Architecture" = "architecture.md" }, { "Decisions" = "decisions/README.md" }, { "Roadmap" = "roadmap.md" }, { "Security assurance" = "assurance-case.md" }] },
   { "Safe use" = "secure-use.md" },
 ]

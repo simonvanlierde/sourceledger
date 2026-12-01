@@ -9,74 +9,13 @@ redirect_from:
 
 This page lists the manifest keys, the commands, their [JSON reports](#json-reports) and the
 [HTML provenance report](#html-provenance-report). [Recipes](recipes.md) covers custom readers and
-other download tools, and [download behavior](fetching.md) the retries and limits.
+other download tools, and [download limits and retries](fetching.md) the limits.
 
 ## sources.toml
 
 A source is one file you download. A vintage is the edition you expect to use, such as a release year.
 The manifest records its reuse terms; it does not decide whether those terms permit your intended use.
-
-Set `output_format` before the first `[[source]]` table to choose the project's table outputs:
-
-```toml
-output_format = "parquet"
-```
-
-Install the CLI with `uv tool install 'sourceledger[parquet]'` first.
-For a Python project, use `uv add 'sourceledger[parquet]'` and run commands with `uv run sourceledger`.
-`build` writes `<id>.parquet` with zstd compression
-and an explicit string schema, including the five provenance columns. Values such as `001`, `1.10`
-and empty strings keep their spelling. `validate` and `read_output` read these tables with the same extra.
-The Parquet extra uses PyArrow. Writing and validation process at most 10,000 rows per batch.
-Validation decodes every column, including ordinary data columns, to detect unreadable pages.
-Memory also depends on row width, file metadata and encoded column dictionaries; this is not a fixed byte cap.
-JSON, Excel and custom readers still hold their input and parsed rows in memory.
-`read_output` yields one row at a time, so a large table is never held in memory; wrap it in `list()` to hold it all.
-It is a generator: a missing or unreadable file raises on the first `next()`, not at the call,
-and an iterator left unfinished keeps the file open, which on Windows blocks replacing the output.
-`datapackage.json` records the format and media type;
-`verify` checks the bytes without needing the extra.
-
-The default is `output_format = "csv"`. `format = "file"` sources keep their original bytes in either mode.
-Every CSV row repeats the five provenance columns, so a CSV output of a narrow table is many times the size of
-its raw file: a two-column table of 200,000 rows came out 14 times larger. Parquet stores those repeated values
-once per column chunk; the same table was smaller than its raw file. Use Parquet for large tables.
-`data/processed/` holds only build outputs and `datapackage.json`: `validate` reports any other file there, so keep a project's own files elsewhere, as `data/extra/`.
-When switching formats, move old outputs out of `data/processed/` before rebuilding; `validate` reports them as unclaimed files.
-Library callers pass `output_format="parquet"` to both `build` and `validate`; `load_manifest` returns only source tables.
-
-To record the code that built a resource, pass `build_revision` to the Python
-`build`, `main` or `entry` function. The value appears in the resource's
-`sourceledger.build_revision` in `datapackage.json`. A build with `--only` keeps
-the other resources and their revisions. Dataset releases preserve this field.
-
-Set `release_formats` there too to have `release` write the optional metadata files:
-
-```toml
-release_formats = ["ro-crate", "croissant"]
-```
-
-Without it, `release` writes neither; see [release a dataset](#release-a-dataset).
-
-Set `name` there to name the data package in `datapackage.json`:
-
-```toml
-name = "co2-annual"
-```
-
-Put it above the first `[[source]]`: below one, TOML makes it that source's title. It takes
-lower case letters, digits, `.`, `_` and `-`, and `validate` and `release` check that
-`datapackage.json` has it. Without it, `build` uses the `[project]`
-name in `./pyproject.toml`, or else the current folder's name, made lower case. The folder
-differs between clones, worktrees and CI, so set `name` or keep a `pyproject.toml` when the
-file must be the same everywhere. Library callers pass `name=` to `build`, `validate` and `release`; `load_package_name` reads it.
-Without `name=`, `validate` and `release` skip the name check, as the fallbacks differ between checkouts.
-The check runs under `validate --only` too.
-
-`name`, `output_format`, `release_formats` and `[[source]]` are the only top-level keys. Any other, such as a misspelt
-`[[sources]]`, is refused, with the intended name when one is close, so a typo never reads as
-an empty manifest.
-A source table may hold extra keys for your own reader.
+Keys above the first `[[source]]` are listed under [top-level keys](#top-level-keys).
 
 Each `[[source]]` table takes these keys:
 
@@ -118,6 +57,77 @@ one shown:
 
 The schema accepts exactly what sourceledger accepts. A test keeps the two in step.
 
+### Top-level keys
+
+These are the only top-level keys: `name`, `output_format`, `release_formats` and `[[source]]`. Any other, such as a misspelt
+`[[sources]]`, is refused, with the intended name when one is close, so a typo never reads as
+an empty manifest.
+A source table may hold extra keys for your own reader.
+
+### Table output format
+
+Set `output_format` before the first `[[source]]` table to choose the project's table outputs:
+
+```toml
+output_format = "parquet"
+```
+
+Install the `parquet` extra first; the [README](https://github.com/simonvanlierde/sourceledger#install) has the install lines.
+`build` writes `<id>.parquet` with zstd compression
+and an explicit string schema, including the five provenance columns. Values such as `001`, `1.10`
+and empty strings keep their spelling. `validate` and `read_output` read these tables with the same extra.
+The Parquet extra uses PyArrow. Writing and validation process at most 10,000 rows per batch.
+Validation decodes every column, including ordinary data columns, to detect unreadable pages.
+Memory also depends on row width, file metadata and encoded column dictionaries; this is not a fixed byte cap.
+JSON, Excel and custom readers still hold their input and parsed rows in memory.
+`read_output` yields one row at a time, so a large table is never held in memory; wrap it in `list()` to hold it all.
+It is a generator: a missing or unreadable file raises on the first `next()`, not at the call,
+and an iterator left unfinished keeps the file open, which on Windows blocks replacing the output.
+`datapackage.json` records the format and media type;
+`verify` checks the bytes without needing the extra.
+
+The default is `output_format = "csv"`. `format = "file"` sources keep their original bytes in either mode.
+Every CSV row repeats the five provenance columns, so a CSV output of a narrow table is many times the size of
+its raw file: a two-column table of 200,000 rows came out 14 times larger. Parquet stores those repeated values
+once per column chunk; the same table was smaller than its raw file. Use Parquet for large tables.
+`data/processed/` holds only build outputs and `datapackage.json`: `validate` reports any other file there, so keep a project's own files elsewhere, as `data/extra/`.
+When switching formats, move old outputs out of `data/processed/` before rebuilding; `validate` reports them as unclaimed files.
+Library callers pass `output_format="parquet"` to both `build` and `validate`; `load_manifest` returns only source tables.
+
+### Package name
+
+Set `name` above the first `[[source]]` to name the data package in `datapackage.json`:
+
+```toml
+name = "co2-annual"
+```
+
+Below a `[[source]]`, TOML makes it that source's title instead. It takes
+lower case letters, digits, `.`, `_` and `-`, and `validate` and `release` check that
+`datapackage.json` has it. Without it, `build` uses the `[project]`
+name in `./pyproject.toml`, or else the current folder's name, made lower case. The folder
+differs between clones, worktrees and CI, so set `name` or keep a `pyproject.toml` when the
+file must be the same everywhere. Library callers pass `name=` to `build`, `validate` and `release`; `load_package_name` reads it.
+Without `name=`, `validate` and `release` skip the name check, as the fallbacks differ between checkouts.
+The check runs under `validate --only` too.
+
+### Release formats
+
+Set `release_formats` above the first `[[source]]` to have `release` write the optional metadata files:
+
+```toml
+release_formats = ["ro-crate", "croissant"]
+```
+
+Without it, `release` writes neither; see [release a dataset](#release-a-dataset).
+
+### Build revision
+
+To record the code that built a resource, pass `build_revision` to the Python
+`build`, `main` or `entry` function. The value appears in the resource's
+`sourceledger.build_revision` in `datapackage.json`. A build with `--only` keeps
+the other resources and their revisions. Dataset releases preserve this field.
+
 ## Other commands
 
 - `init` writes a starter `sources.toml` in the current directory, or at `--manifest PATH`:
@@ -129,8 +139,8 @@ The schema accepts exactly what sourceledger accepts. A test keeps the two in st
   to now. The file must be a regular file within the source's `max_bytes`. The library
   function is `record()`.
   - `-` as `PATH` reads stdin and stores the bytes under the name `fetch` gives the source.
-    Use `./-` for a file named `-`. The read finishes before SourceLedger takes the lock, so
-    a slow pipe leaves `fetch` free to run. SourceLedger rejects empty input. Set the manifest's
+    Use `./-` for a file named `-`. The read finishes before sourceledger takes the lock, so
+    a slow pipe leaves `fetch` free to run. sourceledger rejects empty input. Set the manifest's
     `sha256` to the expected hash to catch incomplete input or an HTTP error body.
     A terminal or closed stdin gives a usage error. `--dry-run` still reads stdin to report the hash and size.
   - `--retrieved-at TIME` is when the file was downloaded, in ISO 8601 with a time zone
@@ -148,8 +158,8 @@ The schema accepts exactly what sourceledger accepts. A test keeps the two in st
 
   The report and `datapackage.json` show the output as recorded, not fetched. `status` shows
   the record time when there is no download time. A later `fetch` of the same bytes logs a
-  fetch over the record and prints `relogged` with a reminder to run `build`, since the
-  outputs still name the record.
+  fetch over the record, and the outputs still name the record, so run `build` again
+  ([what `relogged` means](fetching.md#fetch-status-words)).
 
 - `revisions OLD_LOG` lists the sources whose bytes changed since an earlier copy of the
   log. Copy the log before you fetch (`cp data/fetches.jsonl before.jsonl`), then run
@@ -229,7 +239,7 @@ still appear on stderr. `init`, `attribution` and `report` do not accept `--json
 
 | Command | Result field | Meaning |
 | --- | --- | --- |
-| `fetch` | `records` | One fetch record per source fetched, with the fields of a line in `data/fetches.jsonl` and `new`: `true` when its bytes differ from the last ones logged, and `relogged`: `true` when the same bytes were logged again because they came in another way (fetched after a record or under a new `url` or `vintage`, or recorded with other details), so the outputs need a `build`. A missing raw file restored from bytes already logged, which the text output marks `fetched`, has both `false`, as an unchanged one does. A run where some sources failed lists the ones that worked. |
+| `fetch` | `records` | One fetch record per source fetched, with the fields of a line in `data/fetches.jsonl` and `new` and `relogged`, each `true` or `false`; [fetching](fetching.md#fetch-status-words) says when each is set. A restored file (`fetched` in text) has both `false`, as an unchanged one does. A run where some sources failed lists the ones that worked. |
 | `record` | `records` | The one record, as for `fetch`. |
 | `status` | `sources` | One object per source, in manifest order. |
 | `build` | `outputs`, `package` | One `{path, rows}` object per file written, with `rows` `null` for a file copied unchanged, and the path of `datapackage.json`. |
@@ -352,8 +362,7 @@ validator that stops without findings, such as roc-validator offline, or that ru
 minutes, exits 3: the folder was not checked. The report names each check that ran, with its
 version.
 
-The two validators come with the release extra: `uv tool install 'sourceledger[release]'`, or
-`uv add 'sourceledger[release]'` in a project. When a metadata file is there but its validator
+The two validators come with the `release` extra ([install lines](https://github.com/simonvanlierde/sourceledger#install)). When a metadata file is there but its validator
 is not, `release` exits 3 with both install lines. It reads `codemeta.json` first, so a missing field shows before that.
 
 The folder is written beside `OUT_DIR` and moved into place only once every check passes, so a
