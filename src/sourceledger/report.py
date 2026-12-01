@@ -32,6 +32,7 @@ from sourceledger.manifest import (
     _vintage,
     implemented,
     output_name,
+    printable,
     raw_name,
     select,
 )
@@ -343,6 +344,133 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
     if external_inputs is not None:
         problems.extend(_excluded_input_problems(package.get("excluded_inputs", {}), external_inputs))
     return problems
+
+
+def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
+    """Compare two releases by their metadata: which resources and excluded inputs were added, removed or changed.
+
+    `old` and `new` are each a release folder or a `datapackage.json`. Resources pair by `name` and
+    compare `sourceledger.raw_sha256`, `sourceledger.vintage` and `hash`. Excluded inputs pair by id and
+    compare `sha256` and `bytes`. Entries come in `new` order, then the removed ones in `old` order. Each
+    entry has `status` (added, removed, unchanged or changed) and `changes`: `{field: {"old", "new"}}`,
+    empty unless changed. No file is read except the two packages, so run `verify` on each folder to
+    check its files. Raises OSError when a package is missing, and ValueError when one is not JSON, lacks
+    a list of resources, or repeats a resource name.
+    """
+    before, after = _read_package(old), _read_package(new)
+    return {
+        "resources": _compare(_by_resource(before), _by_resource(after), "name"),
+        "excluded_inputs": _compare(_excluded(before), _excluded(after), "id"),
+    }
+
+
+def is_release(path: Path) -> bool:
+    """Whether `path` is a release folder, or a datapackage.json."""
+    return (path / DATAPACKAGE).is_file() or path.name == DATAPACKAGE
+
+
+def _read_package(path: Path) -> dict[str, Any]:
+    """The parsed datapackage.json of a release folder or at `path`, with a list of resources."""
+    file = path / DATAPACKAGE if path.is_dir() else path
+    try:
+        package = json.loads(read_received(file).decode())
+    except UnicodeDecodeError as error:
+        msg = f"{file.as_posix()} is not UTF-8 text"
+        raise ValueError(msg) from error
+    except json.JSONDecodeError as error:
+        msg = f"{file.as_posix()} is not valid JSON: {error}"
+        raise ValueError(msg) from error
+    if not isinstance(package, dict) or not isinstance(package.get("resources"), list):
+        msg = f"{file.as_posix()} has no list of resources"
+        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+    return package
+
+
+def _by_resource(package: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each resource's compared fields by name; ValueError for a resource without a name or with a repeated one."""
+    found: dict[str, dict[str, Any]] = {}
+    for resource in package["resources"]:
+        name = resource.get("name") if isinstance(resource, dict) else None
+        if not isinstance(name, str) or name in found:
+            msg = f"datapackage.json: resource name {name!r} is missing or repeated"
+            raise ValueError(msg)
+        stamp = resource.get("sourceledger")
+        stamp = stamp if isinstance(stamp, dict) else {}
+        found[name] = {
+            "raw_sha256": stamp.get("raw_sha256"),
+            "vintage": stamp.get("vintage"),
+            "hash": resource.get("hash"),
+        }
+    return found
+
+
+def _excluded(package: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each excluded input's `sha256` and `bytes` by id; ValueError when excluded_inputs is not an object."""
+    listed = package.get("excluded_inputs", {})
+    if not isinstance(listed, dict):
+        msg = "datapackage.json: excluded_inputs must be an object"
+        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+    return {
+        sid: {"sha256": f.get("sha256"), "bytes": f.get("bytes")} if isinstance(f, dict) else {}
+        for sid, f in listed.items()
+    }
+
+
+def _compare(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    """One entry per name in `new`, then per name only in `old`."""
+    entries = []
+    for name in [*new, *(n for n in old if n not in new)]:
+        if name not in old:
+            entries.append({key: name, "status": "added", "changes": {}})
+        elif name not in new:
+            entries.append({key: name, "status": "removed", "changes": {}})
+        else:
+            fields = {**old[name], **new[name]}
+            changes = {
+                f: {"old": old[name].get(f), "new": new[name].get(f)}
+                for f in fields
+                if old[name].get(f) != new[name].get(f)
+            }
+            entries.append({key: name, "status": _CHANGED if changes else _UNCHANGED, "changes": changes})
+    return entries
+
+
+_HASHES = ("raw_sha256", "sha256", "hash")
+_CHANGED, _UNCHANGED = "changed", "unchanged"
+
+
+def _shown(field: str, value: object) -> str:
+    """A changed value for one text line: a hash cut to 12 characters, a size with commas."""
+    if value is None:
+        return "none"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return f"{value:,}"
+    text = printable(str(value)).removeprefix("sha256:")
+    return text[:12] if field in _HASHES else text
+
+
+def _entry_line(entry: dict[str, Any], key: str) -> str:
+    """`added NAME`, `removed NAME` or `changed NAME: field old -> new; ...`."""
+    name = printable(entry[key])
+    if entry["status"] != _CHANGED:
+        return f"{entry['status']} {name}"
+    moves = "; ".join(
+        f"{field} {_shown(field, c['old'])} -> {_shown(field, c['new'])}" for field, c in entry["changes"].items()
+    )
+    return f"changed {name}: {moves}"
+
+
+def comparison_lines(result: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """The text of `compare_releases`: each changed resource, then the excluded inputs."""
+    resources = [e for e in result["resources"] if e["status"] != _UNCHANGED]
+    lines = [_entry_line(e, "name") for e in resources] or ["no resource changed"]
+    excluded = result["excluded_inputs"]
+    if excluded:
+        counts = {s: sum(e["status"] == s for e in excluded) for s in (_UNCHANGED, _CHANGED, "added", "removed")}
+        said = ", ".join(f"{n:,} {s}" for s, n in counts.items() if n)
+        lines.append(f"{len(excluded):,} excluded inputs: {said}")
+        lines.extend(f"  {_entry_line(e, 'id')}" for e in excluded if e["status"] != _UNCHANGED)
+    return lines
 
 
 def _excluded_input_problems(records: object, inputs: Mapping[str, Path]) -> list[str]:

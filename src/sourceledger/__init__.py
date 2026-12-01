@@ -22,7 +22,7 @@ from sourceledger.releaser import (
     check_release,
     release,
 )
-from sourceledger.report import attribution, report, status, validate, verify
+from sourceledger.report import attribution, compare_releases, report, status, validate, verify
 
 __all__ = [
     "USER_AGENT",
@@ -40,6 +40,7 @@ __all__ = [
     "attribution",
     "build",
     "check_release",
+    "compare_releases",
     "entry",
     "fetch",
     "load_manifest",

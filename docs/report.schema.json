@@ -178,10 +178,39 @@
             "required": ["source_id", "before_sha256", "after"],
             "additionalProperties": false
           }
+        },
+        "resources": {
+          "description": "With two releases: one entry per resource, in the newer release's order, then the removed ones in the older release's order.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/releaseChange", "required": ["name"], "unevaluatedProperties": false}
+        },
+        "excluded_inputs": {
+          "description": "With two releases: one entry per excluded input, ordered as resources are.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/releaseChange", "required": ["id"], "unevaluatedProperties": false}
         }
       },
       "if": {"properties": {"errors": {"maxItems": 0}}},
-      "then": {"required": ["revisions"]}
+      "then": {"anyOf": [{"required": ["revisions"]}, {"required": ["resources", "excluded_inputs"]}]}
+    },
+    "releaseChange": {
+      "description": "One resource or excluded input compared across two releases. `changes` holds each changed field with its old and new value, `null` where a release does not state it: raw_sha256, vintage and hash for a resource; sha256 and bytes for an excluded input. It is empty unless `status` is changed.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "id": {"type": "string"},
+        "status": {"enum": ["added", "removed", "unchanged", "changed"]},
+        "changes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {"old": {}, "new": {}},
+            "required": ["old", "new"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["status", "changes"]
     },
     "release": {
       "description": "A written (or dry-run) release has files, excluded, formats and validators. A refused release, and `--check`, have problems and validators.",

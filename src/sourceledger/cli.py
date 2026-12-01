@@ -52,7 +52,18 @@ from sourceledger.manifest import (
     select,
 )
 from sourceledger.releaser import CODEMETA, ReleaseError, check_release, release
-from sourceledger.report import attribution, one_line, report, status, status_records, validate, verify
+from sourceledger.report import (
+    attribution,
+    compare_releases,
+    comparison_lines,
+    is_release,
+    one_line,
+    report,
+    status,
+    status_records,
+    validate,
+    verify,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -75,7 +86,7 @@ _STAGES = {
     "validate": "check the outputs against the log and the manifest",
     "status": "print one line per source: status, vintage, last fetch, licence",
     "attribution": "print a Markdown table of the sources and their terms",
-    "revisions": "list the sources whose bytes changed since an earlier log",
+    "revisions": "compare two releases, or list sources changed since an earlier log",
     "verify": "check a published dataset against its datapackage.json",
     "report": "write a standalone HTML provenance report to stdout",
     "release": "write and check a release folder: data, metadata, SHA256SUMS",
@@ -92,7 +103,7 @@ _EXAMPLES = {
     "validate": "{prog} validate --json",
     "status": "{prog} status --json",
     "attribution": "{prog} attribution > ATTRIBUTION.md",
-    "revisions": "{prog} revisions before.jsonl --json",
+    "revisions": "{prog} revisions before.jsonl --json\n  {prog} revisions v1/ v2/",
     "verify": "{prog} verify published/",
     "report": "{prog} report > provenance.html",
     "release": "{prog} release out/ --dry-run",
@@ -231,7 +242,20 @@ def _parser(prog: str, manifest: Path) -> argparse.ArgumentParser:
         "--parameter", action="append", default=[], metavar="NAME=VALUE", help="request metadata (repeatable)"
     )
     sub["record"].set_defaults(check_args=_check_record_args)
-    sub["revisions"].add_argument("path", type=Path, metavar="OLD_LOG", help="an earlier copy of data/fetches.jsonl")
+    sub["revisions"].add_argument(
+        "path",
+        type=Path,
+        metavar="OLD",
+        help="an earlier copy of data/fetches.jsonl, or with NEW the older release folder or datapackage.json",
+    )
+    sub["revisions"].add_argument(
+        "new",
+        type=Path,
+        nargs="?",
+        metavar="NEW",
+        help="the newer release folder or datapackage.json: compare the two releases, metadata only",
+    )
+    sub["revisions"].set_defaults(check_args=_check_revisions_args)
     sub["verify"].add_argument("path", type=Path, metavar="DIR", help="the folder of a published dataset")
     sub["release"].add_argument("path", type=Path, nargs="?", metavar="OUT_DIR", help="the new folder to write")
     sub["release"].add_argument(
@@ -272,6 +296,12 @@ def _check_release_args(args: argparse.Namespace) -> None:
         args.parser.error("--check reads no manifest; drop --manifest")
     if args.check is not None and args.codemeta is not None:
         args.parser.error("--check reads no codemeta.json; drop --codemeta")
+
+
+def _check_revisions_args(args: argparse.Namespace) -> None:
+    """Exit with a usage error for one argument that is a release, since a release needs its partner."""
+    if args.new is None and is_release(args.path):
+        args.parser.error(f"{args.path.as_posix()} is a release, not a fetch log; pass the old and the new release")
 
 
 def _check_record_args(args: argparse.Namespace) -> None:
@@ -469,8 +499,10 @@ def _help(error: Exception, run: _Run) -> str | None:
     missing = Path(error.filename) if isinstance(error, FileNotFoundError) and error.filename else None
     # The stage's own path first: one named like the manifest is still the path the user passed.
     path = getattr(run.args, "check", None) or getattr(run.args, "path", None)
-    if missing and path and missing in (Path(path), Path(path, DATAPACKAGE)):  # record keeps PATH as typed
-        return _MISSING_PATH_HELP[run.args.stage]
+    new = getattr(run.args, "new", None)  # revisions with two releases
+    named = [Path(p) for p in (path, new) if p]
+    if missing and any(missing in (p, p / DATAPACKAGE) for p in named):  # record keeps PATH as typed
+        return f"pass a release folder, or the path of its {DATAPACKAGE}" if new else _MISSING_PATH_HELP[run.args.stage]
     if missing == run.args.manifest:
         return f"run `{run.prog} init` to write one, or pass --manifest PATH"
     if missing and (missing == FETCH_LOG or missing.name.endswith(".fetch.json")):
@@ -680,6 +712,15 @@ def _attribution_stage(run: _Run) -> list[str]:
 
 
 def _revisions_stage(run: _Run) -> list[str]:
+    if run.args.new is not None:
+        result = compare_releases(run.args.path, run.args.new)
+        if run.args.json:
+            run.result.update(result)
+        else:
+            for line in comparison_lines(result):
+                print(line)
+            print(f"compared metadata only; run `{run.prog} verify` on each folder to check its files")
+        return []
     # Not a problem: a revised source is news, and the tripwire test decides whether it breaks anything.
     if run.args.json:
         run.result["revisions"] = revision_records(run.args.path)

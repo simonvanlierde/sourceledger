@@ -17,7 +17,8 @@ stages:
     status       print one line per source: status, vintage, last fetch,
                  licence
     attribution  print a Markdown table of the sources and their terms
-    revisions    list the sources whose bytes changed since an earlier log
+    revisions    compare two releases, or list sources changed since an
+                 earlier log
     verify       check a published dataset against its datapackage.json
     report       write a standalone HTML provenance report to stdout
     release      write and check a release folder: data, metadata, SHA256SUMS
