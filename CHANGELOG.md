@@ -8,6 +8,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Changed
+
+- Aligned the documentation site, favicon, logo, and social card with the shared University Press / Monograph visual family (warm rag paper `#f4f1ea`, 2px ink-ruled header, Prussian blue `#1e3f78` accent, Newsreader + IBM Plex Sans/Mono, and ledger mark).
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

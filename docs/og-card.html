@@ -3,51 +3,86 @@
 <head>
 <meta charset="utf-8">
 <title>sourceledger social card</title>
-<!-- Source of docs/assets/og.png. Render: see README.md, "Social card". -->
+<!-- Source of docs/assets/og.png. Render: see README.md, "Social card".
+     Ruled archival ledger paper on top with the identity in the centred 630 px column (x 285..915),
+     and the full 3-step chain-of-custody panel across the bottom (with the SHA-256 record centred). -->
 <style>
-  @font-face { font-family: Arimo; src: url("assets/fonts/arimo.woff2") format("woff2"); font-weight: 400 700; }
+  @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-400-latin.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-400-italic-latin.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+  @font-face { font-family: "IBM Plex Sans"; src: url("assets/fonts/plex-sans-latin.woff2") format("woff2"); font-weight: 400 600; }
+  @font-face { font-family: "IBM Plex Mono"; src: url("assets/fonts/ibm-plex-mono-400-latin.woff2") format("woff2"); font-weight: 400; }
   :root {
-    --paper: #f9fafc; --ink: #243247; --muted: #57677e; --rule: #d8e0eb;
-    --panel: #253c61; --on-panel: #f8faff; --highlight: #e7edf8; --accent: #bfd5ff;
-    --dim: #c0cddf; --node-rule: #7892b8;
-    --sans: Arimo, Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --ground: #f4f1ea; --ink: #1b1a18; --muted: #59554d; --rule: #d8d2c5;
+    --accent: #1e3f78; --panel: #1e3f78; --on-panel: #f4f1ea; --signal: #bfd5ff;
+    --dim: #c6d4ea; --node-rule: #7e9ac7;
+    --display: "Newsreader", Georgia, serif;
+    --sans: "IBM Plex Sans", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
   }
   * { box-sizing: border-box; margin: 0; }
-  html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--sans); }
-  /* Ledger paper: a rule every 44 px behind the text. */
-  body { background: repeating-linear-gradient(to bottom, transparent 0 43px, var(--rule) 43px 44px) 0 12px / 100% 100% no-repeat, var(--paper); }
-  /* The name, the line and the address sit in the centred 630 px column. */
-  main { position: absolute; left: 285px; top: 0; width: 630px; height: 330px; }
-  h1 { position: absolute; top: 34px; font-size: 92px; line-height: 1; font-weight: 700; letter-spacing: -0.035em; }
-  h1 span { background: linear-gradient(transparent 62%, var(--highlight) 62% 94%); }
-  .job { position: absolute; top: 148px; font-size: 36px; line-height: 44px; font-weight: 400; }
-  .url { position: absolute; top: 262px; font-size: 32px; line-height: 44px; color: var(--muted); }
-  /* The chain of custody: one source, one revision, end to end. */
-  ol { position: absolute; left: 0; right: 0; bottom: 0; height: 310px; margin: 0; padding: 30px 40px 34px; list-style: none;
-       background: var(--panel); color: var(--on-panel); display: grid; grid-template-columns: repeat(3, 1fr); gap: 64px; }
-  li { position: relative; display: flex; flex-direction: column; border-top: 2px solid var(--node-rule); padding-top: 16px; }
-  li:not(:last-child)::after { content: ""; position: absolute; top: -9px; right: -52px; width: 40px; height: 16px;
-       background: var(--accent); clip-path: polygon(0 40%, 62% 40%, 62% 0, 100% 50%, 62% 100%, 62% 60%, 0 60%); }
-  h2 { font-size: 30px; line-height: 1.1; font-weight: 700; }
-  p { margin-top: 6px; font-size: 26px; line-height: 1.25; color: var(--dim); }
-  code { display: block; font: 500 42px/1.15 var(--mono); color: var(--accent); letter-spacing: -0.04em; }
-  code.old { margin-top: auto; color: var(--dim); text-decoration: line-through; text-decoration-thickness: 3px; }
+  html, body {
+    position: relative; width: 1200px; height: 630px; overflow: hidden;
+    color: var(--ink); font-family: var(--sans);
+    /* Archival ledger lines behind the upper paper area. */
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 43px, var(--rule) 43px 44px) 0 12px / 100% 340px no-repeat,
+      var(--ground);
+  }
+  /* Centred 630 px safe column (x 285..915) for the identity. */
+  main {
+    position: absolute; left: 285px; top: 0; width: 630px; height: 336px;
+    padding: 30px 14px 20px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  header {
+    padding-bottom: 14px; border-bottom: 2px solid var(--ink);
+    display: flex; align-items: center; gap: 16px;
+  }
+  h1 { font: 400 68px/1 var(--display); letter-spacing: -0.02em; color: var(--ink); }
+  .job { margin-top: 12px; font: italic 400 34px/1.2 var(--display); color: var(--muted); }
+  .url { font: 400 30px/1.2 var(--mono); color: var(--accent); }
+
+  /* Full-width Prussian blue chain-of-custody panel across the bottom. */
+  ol {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 294px;
+    margin: 0; padding: 28px 44px 30px; list-style: none;
+    background: var(--panel); color: var(--on-panel);
+    border-top: 2px solid var(--ink);
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px;
+  }
+  li { position: relative; display: flex; flex-direction: column; border-top: 2px solid var(--node-rule); padding-top: 14px; }
+  li:not(:last-child)::after {
+    content: ""; position: absolute; top: -9px; right: -46px; width: 36px; height: 16px;
+    background: var(--signal); clip-path: polygon(0 40%, 62% 40%, 62% 0, 100% 50%, 62% 100%, 62% 60%, 0 60%);
+  }
+  h2 { font: 600 28px/1.15 var(--sans); color: var(--on-panel); }
+  .sub { margin-top: 5px; font: 400 22px/1.25 var(--mono); color: var(--dim); }
+  code { display: block; font: 400 36px/1.2 var(--mono); color: var(--signal); letter-spacing: -0.02em; }
+  code.old { margin-top: auto; color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2.5px; }
   code:not(.old) { margin-top: 4px; }
   code.solo { margin-top: auto; }
 </style>
 </head>
 <body>
 <main>
-  <h1><span>sourceledger</span></h1>
-  <p class="job" style="margin:0;color:var(--ink);font-size:36px">Fetch or record a dataset's public files with provenance.</p>
-  <p class="url" style="margin:0">simonvanlierde.com/sourceledger</p>
+  <div>
+    <header>
+      <svg width="50" height="50" viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="24" height="24" rx="3" fill="#1e3f78"/>
+        <path d="M5.5 7.5h13M5.5 12h8.5M5.5 16.5h13" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+        <circle cx="17.75" cy="12" r="2.1" fill="#bfd5ff"/>
+      </svg>
+      <h1>sourceledger</h1>
+    </header>
+    <p class="job">Fetch or record a dataset's public files with provenance.</p>
+  </div>
+  <p class="url">simonvanlierde.com/sourceledger</p>
 </main>
 <!-- Values are the revision example in docs/_data/revision.json: the 2023 value and the first 12 characters of each SHA-256. -->
 <ol>
-  <li><h2>Published source</h2><p>annual.csv, 2023</p><code class="old">419.31 ppm</code><code>419.32 ppm</code></li>
-  <li><h2>Recorded download</h2><p>SHA-256, first 12</p><code class="old">943000a3ec89</code><code>b5e4e235da30</code></li>
-  <li><h2>Built output</h2><p>data/processed/co2.csv</p><code class="solo">0 problems</code></li>
+  <li><h2>Published source</h2><p class="sub">annual.csv, 2023</p><code class="old">419.31 ppm</code><code>419.32 ppm</code></li>
+  <li><h2>Recorded download</h2><p class="sub">SHA-256, first 12</p><code class="old">943000a3ec89</code><code>b5e4e235da30</code></li>
+  <li><h2>Built output</h2><p class="sub">data/processed/co2.csv</p><code class="solo">0 problems</code></li>
 </ol>
 </body>
 </html>

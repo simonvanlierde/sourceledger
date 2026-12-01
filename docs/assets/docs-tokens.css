@@ -1,18 +1,23 @@
-/* Shared docs tokens, mapped from DESIGN.md. Keep the approved palette in both system schemes. */
+/* Shared docs tokens, mapped from DESIGN.md. University Press / Monograph family. */
 :root {
-  --docs-paper: #f9fafc;
-  --docs-ink: #243247;
-  --docs-accent: #315ba8;
-  --docs-paper-dark: #f9fafc;
-  --docs-ink-dark: #243247;
-  --docs-accent-dark: #315ba8;
-  --docs-muted: #57677e;
-  --docs-selection: #e7edf8;
-  --docs-rule: #d8e0eb;
-  --docs-code: #eef1f7;
-  --docs-panel: #253c61;
-  --docs-on-panel: #f8faff;
+  --docs-paper: #f4f1ea;
+  --docs-ink: #1b1a18;
+  --docs-accent: #1e3f78;
+  --docs-paper-dark: #181715;
+  --docs-ink-dark: #ece8df;
+  --docs-accent-dark: #93b8f5;
+  --docs-muted: #59554d;
+  --docs-muted-dark: #b5afa3;
+  --docs-selection: #e3eaf5;
+  --docs-selection-dark: #233047;
+  --docs-rule: #cbc5b8;
+  --docs-rule-dark: #3d3a34;
+  --docs-code: #eae6dc;
+  --docs-code-dark: #22201d;
+  --docs-panel: #1e3f78;
+  --docs-on-panel: #f4f1ea;
   --docs-signal: #bfd5ff;
-  --docs-font: Arimo, Helvetica, Arial, sans-serif;
-  --docs-mono: _, SFMono-Regular, Consolas, Menlo, monospace;
+  --docs-display: "Newsreader", Georgia, serif;
+  --docs-font: "IBM Plex Sans", Arial, sans-serif;
+  --docs-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
 }

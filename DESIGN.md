@@ -2,25 +2,23 @@
 name: sourceledger
 description: Reading-focused documentation with a visible source-to-output trail.
 colors:
-  paper: "#f9fafc"
-  ink: "#243247"
-  muted: "#57677e"
-  link: "#315ba8"
-  selection: "#e7edf8"
-  rule: "#d8e0eb"
-  code: "#eef1f7"
-  panel: "#253c61"
-  on-panel: "#f8faff"
+  paper: "#f4f1ea"
+  ink: "#1b1a18"
+  muted: "#59554d"
+  link: "#1e3f78"
+  selection: "#e3eaf5"
+  rule: "#cbc5b8"
+  code: "#eae6dc"
+  panel: "#1e3f78"
+  on-panel: "#f4f1ea"
   signal: "#bfd5ff"
-  muted-on-panel: "#c0cddf"
-  panel-rule: "#7892b8"
 typography:
+  display:
+    fontFamily: '"Newsreader", Georgia, serif'
   body:
-    fontFamily: "Arimo, Helvetica, Arial, sans-serif"
+    fontFamily: '"IBM Plex Sans", Arial, sans-serif'
   code:
-    fontFamily: "_, SFMono-Regular, Consolas, Menlo, monospace"
-  social-card-code:
-    fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace'
+    fontFamily: '"IBM Plex Mono", ui-monospace, "Cascadia Code", monospace'
 ---
 
 # Design system: sourceledger
