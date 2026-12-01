@@ -11,7 +11,7 @@ import re
 import sys
 import tempfile
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
@@ -37,7 +37,7 @@ from support import (
     report_mod,
 )
 
-from sourceledger import ledger
+from sourceledger import fetcher, ledger
 from sourceledger import manifest as manifest_mod
 from sourceledger.cli import main
 
@@ -603,16 +603,15 @@ def test_record_keeps_the_query_of_the_source_url_itself(
 def test_record_copies_through_a_temp_file_beside_the_raw_file(upstream: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The temp file sits in data/raw/, so moving it into place is one rename on one file system."""
     made: list[Path] = []
-    mkstemp = tempfile.mkstemp
+    real_open = os.open
 
-    def spy(**kwargs: str | Path) -> tuple[int, str]:
-        fd, name = mkstemp(**kwargs)  # ty: ignore[no-matching-overload]
-        made.append(Path(name))
-        return fd, name
+    def spy(path: Path, *args: int) -> int:
+        made.append(Path(path))
+        return real_open(path, *args)
 
-    monkeypatch.setattr(tempfile, "mkstemp", spy)
+    monkeypatch.setattr(os, "open", spy)
     ledger.record(_source(), upstream)
-    temp = made[0]  # the copy; the sidecar's own temp file comes after it
+    temp = next(p for p in made if p.suffix == ".part")  # the copy; the sidecar's own temp file comes after it
     assert temp.parent.resolve() == RAW.parent.resolve()
     assert temp.name.startswith(".example.")
     assert temp.name.endswith(".part")
@@ -827,3 +826,77 @@ def test_a_log_line_with_empty_parameters_reads_as_having_none(upstream: Path) -
 def test_a_served_url_is_logged_without_its_query_or_user_name(url: str, kept: str) -> None:
     """A redirect target or another tool's url goes into the published log; its user name or password must not."""
     assert ledger.without_query(url) == kept
+
+
+class _Body:
+    """The part of a response `fetcher._download` reads."""
+
+    headers: dict[str, str] = {}  # noqa: RUF012  # read-only
+
+    def __init__(self) -> None:
+        self._data = io.BytesIO(FIXTURE.encode())
+
+    def read1(self, size: int) -> bytes:
+        return self._data.read1(size)
+
+
+def _temp_users(work: Path, upstream: Path) -> dict[str, Callable[[], object]]:
+    """Each code path that makes a temp file in `work`, called so that it would finish if not interrupted."""
+    return {
+        "replacing": lambda: ledger._replacing(work / "out.bin").__enter__(),  # noqa: SLF001
+        "take_in": lambda: ledger._take_in(_source(), upstream, work),  # noqa: SLF001
+        "spooled": lambda: ledger._spooled(_source(), io.BytesIO(b"x")).__enter__(),  # noqa: SLF001
+        "download": lambda: fetcher._download(_Body(), _source(), time.monotonic() + 60, work),  # noqa: SLF001  # ty: ignore[invalid-argument-type]
+    }
+
+
+@pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
+def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
+    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A signal can land between the file's creation and the code that would remove it: the removal is armed first."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+    real_open = os.open
+
+    made: list[tuple[str, int]] = []
+
+    def interrupted(path: Path, *args: int) -> int:
+        fd = real_open(path, *args)
+        if Path(path).suffix in {".part", ".stdin"}:
+            made.append((Path(path).name, os.fstat(fd).st_mode & 0o777))
+            os.close(fd)
+            raise KeyboardInterrupt
+        return fd
+
+    monkeypatch.setattr(os, "open", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        _temp_users(work, upstream)[user]()
+    assert [p.name for p in work.iterdir()] == []
+    [(name, mode)] = made
+    # In raw, a lock holder sweeps `.*.part`; the stdin spool is named for the source in the system temp folder.
+    assert name.startswith("sourceledger-example." if user == "spooled" else ".")
+    if os.name == "posix":
+        assert mode == 0o600  # the bytes may be restricted: no other user reads them
+
+
+@pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
+def test_a_temp_name_taken_by_another_file_is_left_alone(
+    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clash on the random temp name refuses to write and keeps the file that was there first."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+    real_open = os.open
+
+    def taken(path: Path, *args: int) -> int:
+        if Path(path).suffix in {".part", ".stdin"}:
+            Path(path).write_bytes(b"not ours")
+        return real_open(path, *args)
+
+    monkeypatch.setattr(os, "open", taken)
+    with pytest.raises(FileExistsError):
+        _temp_users(work, upstream)[user]()
+    assert [p.read_bytes() for p in work.iterdir() if p.suffix in {".part", ".stdin"}] == [b"not ours"]

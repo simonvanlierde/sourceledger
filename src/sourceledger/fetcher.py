@@ -10,7 +10,6 @@ import logging
 import os
 import socket
 import ssl
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -19,7 +18,6 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from importlib.metadata import version
-from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
@@ -31,6 +29,8 @@ from sourceledger.ledger import (
     FetchRecord,
     _commit,
     _copy,
+    _create,
+    _doomed,
     _last_records,
     _lock,
     _log_new_version,
@@ -45,6 +45,7 @@ from sourceledger.manifest import _BUDGET_S, Source, _vintage, implemented, sele
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
     from email.message import Message
+    from pathlib import Path
 
 
 # Bounds each connect and read; the source's budget is checked between reads.
@@ -240,14 +241,9 @@ def _download(response: _Response, source: Source, deadline: float, folder: Path
     if encoding not in {"", "identity"}:
         msg = f"{source['id']}: served with Content-Encoding {encoding}, so its bytes are not the file itself"
         raise ValueError(msg)
-    fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{source['id']}.", suffix=".part")
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            digest, size = _copy(response, fh, source, deadline)  # ty: ignore[invalid-argument-type]  # addinfourl forwards read1 to its file
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
-    return Path(temp), digest, size
+    with _doomed(folder, f".{source['id']}.", ".part") as temp, _create(temp) as fh:
+        digest, size = _copy(response, fh, source, deadline)  # ty: ignore[invalid-argument-type]  # addinfourl forwards read1 to its file
+    return temp, digest, size
 
 
 def _get(source: Source, previous: FetchRecord | None, user_agent: str, folder: Path) -> _Download | FetchRecord:
