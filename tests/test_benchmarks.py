@@ -197,3 +197,28 @@ def test_revisions(benchmark: BenchmarkFixture, tmp_path: Path) -> None:
     _log(after, SOURCES, 500)
     lines = benchmark(ledger.revisions, before, log=after)
     assert len(lines) == SOURCES
+
+
+def _release(folder: Path, resources: int, excluded: int, changed: int) -> Path:
+    """A release folder whose datapackage.json lists `resources` and `excluded` entries, `changed` of each revised."""
+    folder.mkdir()
+    digest = "0" * 64
+    package = {
+        "resources": [
+            {"name": f"r{i}", "hash": f"sha256:{digest}", "sourceledger": {"raw_sha256": digest, "vintage": "2026"}}
+            for i in range(resources)
+        ],
+        "excluded_inputs": {
+            f"x{i}": {"sha256": "1" * 64 if i < changed else digest, "bytes": 1_000} for i in range(excluded)
+        },
+    }
+    (folder / "datapackage.json").write_text(json.dumps(package), encoding="utf-8")
+    return folder
+
+
+def test_compare_releases(benchmark: BenchmarkFixture, tmp_path: Path) -> None:
+    # Metadata only, so the descriptor's size is the cost: about 7 MB here, under the 64 MiB read cap.
+    before = _release(tmp_path / "v1", 5_000, 50_000, 0)
+    after = _release(tmp_path / "v2", 5_000, 50_000, 100)
+    result = benchmark(report_mod.compare_releases, before, after)
+    assert sum(e["status"] == "changed" for e in result["excluded_inputs"]) == 100
