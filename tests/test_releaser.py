@@ -1843,3 +1843,29 @@ def test_release_with_formats_and_a_copied_file_match_the_report_schema(
     stand_ins(croissant="import sys; print('bad', end=''); sys.exit(1)")
     assert _report(capsys, ["release", "out2", "--json"], 1)["problems"]
     assert _report(capsys, ["release", "out", "--dry-run", "--json"], 3)["errors"]
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_max_bytes_bounds_copies_not_a_cache_file_that_is_only_hashed(
+    tmp_path: Path, external_project: list[manifest_mod.Source], *, dry_run: bool
+) -> None:
+    """The cap bounds bytes coming in; an excluded input stays in its cache, so a smaller cap doesn't refuse it."""
+    raw, processed, released = (tmp_path / name for name in ("raw", "processed", "release"))
+    cache = tmp_path / "private-cache.bin"
+    cached = {**external_project[1], "max_bytes": len(SECRET) // 4}
+    sources = [external_project[0], cached]
+    assert sourceledger.record(cached, cache, copy=False, raw=raw, log=raw / "fetches.jsonl").bytes == len(SECRET)
+    sourceledger.release(
+        sources,
+        released,
+        raw=raw,
+        log=raw / "fetches.jsonl",
+        processed=processed,
+        name="example",
+        external_inputs={"secret": cache},
+        dry_run=dry_run,
+    )
+    assert released.is_dir() is not dry_run
+    copying = {**cached, "redistribute": True}
+    with pytest.raises(ValueError, match=f"exceeds {len(SECRET) // 4} bytes"):
+        sourceledger.record(copying, cache, raw=raw, log=raw / "fetches.jsonl")

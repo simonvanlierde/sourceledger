@@ -413,8 +413,8 @@ reached the folder, and `ValidatorFailed` when a validator reported findings.
 ### Release outputs from excluded cache files
 
 The Python API can record a file in an existing cache. Mark its source as implemented with
-`format = "file"` and `redistribute = false`. Set `max_bytes` in the manifest if the file is
-larger than the default limit. Record the exact input used to produce the outputs and keep the
+`format = "file"` and `redistribute = false`. `max_bytes` doesn't apply here: the file stays in
+your cache and is only hashed. Record the exact input used to produce the outputs and keep the
 cache stable until the release finishes. Record the other inputs as usual before building.
 
 ```python

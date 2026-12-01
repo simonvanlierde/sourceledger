@@ -429,7 +429,7 @@ def record(
 
     Raises ValueError for a source that is not implemented, a URL with a user name or
     password, a time without a time zone or in the future, other `parameters`, a path that
-    is not a regular file, a file over the source's `max_bytes`, or bytes that miss the
+    is not a regular file, a copied file over the source's `max_bytes`, or bytes that miss the
     manifest's `sha256` pin. Raises FetchBusyError (an OSError) when another fetch holds
     the lock on `raw`.
     """
@@ -497,7 +497,9 @@ def record_file(  # noqa: PLR0913  # record()'s arguments, and the CLI's before 
             before.update(logged)
         temp = None
         try:
-            digest, size, temp = _take_in(source, path, raw if copy and not dry_run else None)
+            digest, size, temp = _take_in(
+                source if copy else _uncapped(source), path, raw if copy and not dry_run else None
+            )
             if source.get("sha256", digest) != digest:
                 msg = f"{sid}: {name} hashes to {digest}, not the sha256 in sources.toml"
                 raise ValueError(msg)
@@ -546,6 +548,14 @@ def _recorded_url(source: Source, url: str, etag: str, last_modified: str) -> tu
         _logger.warning("%s: ETag and Last-Modified from %s are not the source URL's; not kept", sid, served)
         etag = last_modified = ""
     return served, etag, last_modified
+
+
+def _uncapped(source: Source) -> Source:
+    """`source` without a `max_bytes` cap, for a file that stays in the caller's cache and is only hashed.
+
+    The cap bounds bytes coming in: a download, stdin, a copy or decompression. A cache file is on disk already.
+    """
+    return {**source, "max_bytes": math.inf}
 
 
 def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Path | None]:
@@ -717,7 +727,7 @@ def current_record(source: Source, raw: Path) -> FetchRecord:
 def _current_external_record(source: Source, raw: Path, path: Path) -> FetchRecord:
     """Check the caller's cached file against the sidecar kept by record(copy=False)."""
     record = _record(source, raw, external=True)
-    digest, size, _ = _take_in(source, path, None)
+    digest, size, _ = _take_in(_uncapped(source), path, None)
     if digest != record.sha256:
         msg = f"{source['id']}: the cache file changed since it was recorded; check it before re-recording"
         raise ValueError(msg)
