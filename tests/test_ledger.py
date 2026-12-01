@@ -930,3 +930,29 @@ def test_a_file_exists_error_inside_the_block_still_removes_the_temp_file(
     with pytest.raises(FileExistsError):
         run()
     assert list(work.iterdir()) == []
+
+
+def test_create_closes_the_descriptor_when_fdopen_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure between os.open and the file object must not leak the descriptor."""
+    opened: list[int] = []
+    closed: list[int] = []
+    real_open, real_close = os.open, os.close
+
+    def spy_open(path: Path, *args: int) -> int:
+        opened.append(real_open(path, *args))
+        return opened[-1]
+
+    def spy_close(fd: int) -> None:
+        closed.append(fd)
+        real_close(fd)
+
+    def failing(*_args: object, **_kwargs: object) -> object:
+        raise MemoryError
+
+    monkeypatch.setattr(os, "open", spy_open)
+    monkeypatch.setattr(os, "close", spy_close)
+    monkeypatch.setattr(os, "fdopen", failing)
+    with pytest.raises(MemoryError):
+        ledger._create(tmp_path / "x")  # noqa: SLF001
+    assert closed == opened
+    assert len(opened) == 1
