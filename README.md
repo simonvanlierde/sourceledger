@@ -12,15 +12,17 @@ Build a dataset from published sources and keep a record of the downloads behind
 sourceledger is a Python library and command for researchers who combine other people's
 CSV, JSON, Excel or binary files. List the sources and reuse terms in `sources.toml`, then:
 
-- `fetch` downloads the files and records their URLs, dates and SHA-256 checksums.
+- `fetch` downloads the files and records their URLs, dates and SHA-256 checksums (a fingerprint that changes if any byte does).
 - `build` writes tables with provenance columns, or copies file sources unchanged.
 - `validate` checks the outputs against the downloads and the manifest.
 - `release` writes the folder to publish, without the sources whose terms forbid it, and
   checks it.
 
-Each table row identifies its download. A `datapackage.json` describes the outputs.
+Each table row identifies its download. A [Data Package](https://datapackage.org/) file,
+`data/processed/datapackage.json`, describes the outputs.
 The [documentation website](https://simonvanlierde.com/sourceledger/) follows a source through a publisher's revision.
-In Python, [`align_rows()`](docs/recipes.md#compare-two-versions-by-row-key) matches two versions by the keys you name,
+To run the same steps from Python, see [In Python](docs/getting-started.md#in-python).
+To compare versions, [`align_rows()`](docs/recipes.md#compare-two-versions-by-row-key) matches two versions by the keys you name,
 keeping the full rows and their provenance. Your code decides which values count as changed.
 
 ## Install
@@ -30,9 +32,16 @@ uv tool install sourceledger
 ```
 
 For a Python project that imports the library, use `uv add sourceledger` instead.
-Use `sourceledger[xlsx]` in either command to read Excel files, `sourceledger[parquet]`
-to write Parquet outputs, or `sourceledger[release]` to check RO-Crate and Croissant metadata.
+Without uv, use `pipx install sourceledger` or `pip install sourceledger`.
 Python 3.12 or later is required; Linux, macOS and Windows are supported.
+
+| Extra | Adds | Install |
+| --- | --- | --- |
+| `xlsx` | Reading Excel files | `uv tool install 'sourceledger[xlsx]'` |
+| `parquet` | Writing Parquet outputs | `uv tool install 'sourceledger[parquet]'` |
+| `release` | Checking [RO-Crate](https://w3id.org/ro/crate/1.3) and [Croissant](https://docs.mlcommons.org/croissant/) metadata | `uv tool install 'sourceledger[release]'` |
+
+In a Python project, use `uv add 'sourceledger[xlsx]'` and the like.
 This README follows `main`, including [unreleased features](CHANGELOG.md#unreleased).
 
 ## Quick start
@@ -57,16 +66,16 @@ Then run the stages from that directory:
 sourceledger fetch
 sourceledger build
 sourceledger validate
+sourceledger release release-v1
+sourceledger release --check release-v1
 ```
 
-`sourceledger fetch --help` lists one stage's options, and `--dry-run` on `fetch`, `record`
-and `build` shows what they would write. Exit code 1 means `validate` or `release` found problems, 2 a
+`release` writes the folder to publish, and `release --check` checks it as a recipient would.
+`sourceledger fetch --help` lists one stage's options, and `--dry-run` on `fetch`, `record`,
+`build` and `release` shows what they would write. Exit code 1 means `validate` or `release` found problems, 2 a
 usage error and 3 that a stage could not run; see [options and exit codes](docs/reference.md#options-output-and-exit-codes).
 
-For [Parquet outputs](docs/reference.md#sourcestoml), set `output_format = "parquet"`
-before the first `[[source]]` table in `sources.toml`, after installing the Parquet extra above.
-CSV remains the default. Parquet writing and validation use batches of at most 10,000 rows;
-see [table memory limits](docs/reference.md#sourcestoml).
+For Parquet outputs, see [table output formats](docs/reference.md#table-output-format).
 
 `sourceledger` reads CSV (gzipped or not), JSON and Excel, by each source's `format` or its
 URL's extension. Set `format = "file"` to keep a raster, archive or other file unchanged.
@@ -128,37 +137,11 @@ Not planned:
 
 Ideas and requests are welcome as [issues](https://github.com/simonvanlierde/sourceledger/issues).
 
-## Social card
+## Contributing
 
-[`docs/assets/og.png`](docs/assets/og.png) is the 1200x630 card shown when the link is shared. It is rendered from
-[`docs/og-card.html`](docs/og-card.html), which draws the chain of custody of the revision example: the 2023 value
-and the SHA-256 of the download, each before and after the publisher's change. Edit the HTML, then run:
-
-```sh
-just og-card
-```
-
-Zensical serves `docs/assets/`, and `docs-overrides/main.html` holds the tags.
-Rendering a new card needs Node and pnpm for the Playwright screenshot command.
-
-## Development
-
-You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems).
-`just check` also builds the documentation site.
-
-```sh
-uv sync
-just check
-```
-
-Zensical builds the Markdown in `docs/`, including search and the Python API reference.
-`just docs` builds it into `_docs/` in strict mode. `just docs-serve` previews it locally.
-Every push to `main` deploys it to GitHub Pages at
-<https://simonvanlierde.com/sourceledger/>.
-
-[Contributing](.github/CONTRIBUTING.md) covers hooks, coding standards and tests.
-[Governance](GOVERNANCE.md) explains project decisions. Report vulnerabilities through
-[Security](.github/SECURITY.md).
+[Contributing](.github/CONTRIBUTING.md) covers the social card, building the documentation, hooks,
+coding standards and tests. [Governance](GOVERNANCE.md) explains project decisions.
+Report vulnerabilities through [Security](.github/SECURITY.md).
 
 ## License
 

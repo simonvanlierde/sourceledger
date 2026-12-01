@@ -1,5 +1,8 @@
 # Python API
 
+These names are the public API. For a first run that fetches, builds and validates from Python,
+see [In Python](getting-started.md#in-python).
+
 ::: sourceledger
     options:
       members_order: source
