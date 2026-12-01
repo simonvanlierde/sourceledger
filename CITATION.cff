@@ -4,7 +4,7 @@
 cff-version: 1.2.0
 message: If you use this software, please cite it as below.
 title: "sourceledger"
-abstract: "Fetch or record a dataset's public files with provenance, and release it without files whose terms forbid it"
+abstract: "Fetch or record a dataset's public files with provenance, release it without files whose terms forbid it, and compare two releases"
 authors:
   - given-names: "Simon"
     family-names: "van Lierde"
@@ -12,8 +12,8 @@ authors:
 doi: "10.5281/zenodo.23460694"
 repository-code: "https://github.com/simonvanlierde/sourceledger"
 license: MIT
-version: "0.7.0"
-date-released: "2026-11-30"
+version: "0.8.0"
+date-released: "2026-12-01"
 keywords:
   - "provenance"
   - "data pipeline"

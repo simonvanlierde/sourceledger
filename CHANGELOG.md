@@ -8,6 +8,8 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
 ### Added
 
 - [`sourceledger revisions OLD NEW`](docs/reference.md#comparing-releases) compares the resources and excluded inputs in two release descriptors. It shows what was added or removed and which input hashes, vintages or output hashes changed. Use `--json` or `sourceledger.compare_releases()` to get the comparison as structured data.
@@ -22,6 +24,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 ### Fixed
 
 - A Ctrl-C right after `record ID -`, `record`, `fetch` or a build made its temp file could leave the file behind, most often the `sourceledger-ID.*.stdin` spool in the temp folder. The temp file is now removed whenever the run is interrupted.
+
+All 11 benchmark cases passed in five paired Linux runs against 0.7.0. Median best
+times changed by +3.6% for fetch, −13.2% for archived fetch and −0.7% for build.
+The observed ranges overlapped on the shared host. `compare_releases` has a new case.
 
 ## [0.7.0] - 2026-11-30
 
@@ -446,7 +452,8 @@ Upgrade steps:
   vintage or pin.
 - Manifest key `vintage`. The key `release` is still read, with a warning.
 
-[Unreleased]: https://github.com/simonvanlierde/sourceledger/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/simonvanlierde/sourceledger/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/simonvanlierde/sourceledger/compare/v0.5.0...v0.5.1
