@@ -17,85 +17,86 @@
     --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
   }
   * { box-sizing: border-box; margin: 0; }
-  html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--sans); }
+  html, body {
+    width: 1200px; height: 630px; overflow: hidden;
+    background: var(--ground); color: var(--ink); font-family: var(--sans);
+    position: relative;
+  }
+  /* Centred 630x630 square-crop safe column (285px margins left and right). */
+  .safe {
+    position: absolute; left: 285px; top: 0; width: 630px; height: 630px;
+    padding: 44px 20px 40px;
+    display: flex; flex-direction: column;
+  }
   header {
-    margin: 0 72px; padding: 36px 0 22px; border-bottom: 2px solid var(--ink);
+    padding-bottom: 22px; border-bottom: 2px solid var(--ink);
+    display: flex; align-items: center; gap: 18px;
+  }
+  h1 { font: 400 72px/1 var(--display); letter-spacing: -0.02em; color: var(--ink); }
+  .job {
+    margin-top: 26px;
+    font: italic 400 36px/1.25 var(--display); color: var(--muted);
+  }
+  .proof {
+    margin-top: 32px;
+    background: var(--paper); border: 1px solid var(--line);
+    border-left: 4px solid var(--accent); border-radius: 2px;
+    padding: 22px 24px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .proof-row {
     display: flex; align-items: baseline; justify-content: space-between;
+    font: 400 36px/1.2 var(--mono); letter-spacing: -0.02em;
   }
-  .brand { display: inline-flex; align-items: center; gap: 18px; }
-  h1 { font: 400 58px/1 var(--display); letter-spacing: -0.02em; color: var(--ink); }
-  .url { font: 400 23px/1 var(--mono); color: var(--accent); }
-  main { padding: 24px 72px 0; }
-  .job { font: italic 400 34px/1.25 var(--display); color: var(--muted); }
-  ol {
-    margin-top: 28px; padding: 0; list-style: none;
-    display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: stretch; gap: 14px;
-  }
-  li.step {
-    background: var(--paper); border: 1px solid var(--line); border-radius: 2px;
-    padding: 18px 20px; display: flex; flex-direction: column; min-height: 230px;
-  }
-  li.step.out { background: var(--wash); border: 1.5px solid var(--accent); }
-  li.arr { display: grid; place-items: center; color: var(--accent); }
-  h2 { font: 600 22px/1.2 var(--sans); color: var(--ink); }
-  li.step.out h2 { color: var(--accent); }
-  .sub { margin-top: 4px; font: 400 17px/1.3 var(--mono); color: var(--muted); }
-  code { display: block; font: 400 25px/1.35 var(--mono); color: var(--ink); }
-  code.old { margin-top: auto; color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
-  code:not(.old) { margin-top: 4px; color: var(--accent); }
-  code.solo { margin-top: auto; color: var(--accent); }
-  footer {
-    position: absolute; left: 72px; right: 72px; bottom: 32px;
-    display: flex; justify-content: space-between; align-items: center;
+  .proof-row.delta { justify-content: flex-start; gap: 14px; }
+  .old { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+  .arrow { color: var(--accent); }
+  .new { color: var(--ink); }
+  .proof-row.meta {
     padding-top: 16px; border-top: 1px solid var(--line);
-    font: 400 22px/1.2 var(--sans); color: var(--muted);
+  }
+  .hash { color: var(--muted); }
+  .ok {
+    color: var(--accent); background: var(--wash);
+    border: 1px solid var(--accent); border-radius: 2px;
+    padding: 2px 12px;
+  }
+  footer {
+    margin-top: auto; padding-top: 20px; border-top: 1px solid var(--line);
+  }
+  .url {
+    display: block;
+    font: 400 32px/1.1 var(--mono); letter-spacing: -0.025em;
+    color: var(--accent); white-space: nowrap;
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true">
+<div class="safe">
+  <header>
+    <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
       <rect width="24" height="24" rx="3" fill="#1e3f78"/>
       <path d="M5.5 7.5h13M5.5 12h8.5M5.5 16.5h13" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
       <circle cx="17.75" cy="12" r="2.1" fill="#bfd5ff"/>
     </svg>
     <h1>sourceledger</h1>
-  </div>
-  <span class="url">simonvanlierde.com/sourceledger</span>
-</header>
-<main>
+  </header>
   <p class="job">Fetch or record a dataset's public files with provenance.</p>
-  <!-- Values are the revision example in docs/_data/revision.json: the 2023 value and the first 12 characters of each SHA-256. -->
-  <ol>
-    <li class="step">
-      <h2>Published source</h2>
-      <p class="sub">annual.csv, 2023</p>
-      <code class="old">419.31 ppm</code>
-      <code>419.32 ppm</code>
-    </li>
-    <li class="arr" aria-hidden="true">
-      <svg width="26" height="26" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h25M21 9l9 9-9 9"/></svg>
-    </li>
-    <li class="step">
-      <h2>Recorded download</h2>
-      <p class="sub">SHA-256, first 12</p>
-      <code class="old">943000a3ec89</code>
-      <code>b5e4e235da30</code>
-    </li>
-    <li class="arr" aria-hidden="true">
-      <svg width="26" height="26" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h25M21 9l9 9-9 9"/></svg>
-    </li>
-    <li class="step out">
-      <h2>Built output</h2>
-      <p class="sub">data/processed/co2.csv</p>
-      <code class="solo">0 problems</code>
-    </li>
-  </ol>
-</main>
-<footer>
-  <span>Simon van Lierde · 2026</span>
-  <span>Dataset provenance</span>
-</footer>
+  <!-- Values are the revision example in docs/_data/revision.json. -->
+  <div class="proof">
+    <div class="proof-row delta">
+      <span class="old">419.31</span>
+      <span class="arrow" aria-hidden="true">&rarr;</span>
+      <span class="new">419.32 ppm</span>
+    </div>
+    <div class="proof-row meta">
+      <span class="hash">SHA-256</span>
+      <span class="ok">0 problems</span>
+    </div>
+  </div>
+  <footer>
+    <span class="url">simonvanlierde.com/sourceledger</span>
+  </footer>
+</div>
 </body>
 </html>
