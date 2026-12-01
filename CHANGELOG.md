@@ -10,6 +10,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Changed
 
+- `max_bytes` no longer limits a file recorded with `record(copy=False)` or passed to `release` as an excluded input. Those files stay in your cache and are only hashed, so a large cache no longer needs `max_bytes` raised per source. Downloads, copies, stdin and decompression keep the limit.
 - `sourceledger build --help` and the main help now say `build` writes `data/processed/datapackage.json`, not a `datapackage.json` in the project root.
 - The documentation site footer now shows the author, the licence and links to GitHub and PyPI. The header lets you switch between system, light and dark themes.
 
