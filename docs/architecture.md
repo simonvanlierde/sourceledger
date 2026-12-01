@@ -27,11 +27,11 @@ how the parts fit together.
 | `data/raw/<id>.<ext>` | `fetch`, `record` | `build`, `validate` | no |
 | `data/raw/<id>.<ext>.fetch.json` | `fetch`, `record` | `fetch`, `build`, `validate` | no |
 | `data/raw/.lock` | `fetch`, `record` | `fetch`, `record` | no |
-| `data/fetches.jsonl` | `fetch`, `record` | `fetch`, `record`, `status`, `revisions`, `report` | yes |
+| `data/fetches.jsonl` | `fetch`, `record` | `fetch`, `record`, `status`, `revisions OLD_LOG`, `report` | yes |
 | `data/processed/<id>.csv` | `build` (tables) | `validate`, `verify`, `report` | no |
 | `data/processed/<id>.parquet` | `build` (Parquet tables) | `validate`, `verify`, `report` | no |
 | `data/processed/<id>.<ext>` | `build` (`format = "file"`) | `validate`, `verify`, `report` | no |
-| `data/processed/datapackage.json` | `build` | `build --only`, `validate`, `verify`, `report` | no |
+| `data/processed/datapackage.json` | `build` | `build --only`, `validate`, `verify`, `revisions OLD NEW`, `report` | no |
 | `codemeta.json` | you | `release`, only when `release_formats` asks for a format | yes |
 | `OUT_DIR` | `release` | `verify`, `release --check` | your choice |
 
@@ -131,7 +131,8 @@ including non-CSV files, must belong to a source or be the package descriptor.
 
 ## The other commands
 
-- `status`, `attribution` and `revisions` read the manifest and the log only.
+- `status` and `attribution` read the manifest and the log only. `revisions OLD_LOG` reads two
+  copies of the log. `revisions OLD NEW` reads only the two releases' `datapackage.json` and hashes no file.
 - `verify` reads only a published `datapackage.json` and the files it lists. It is for
   someone who downloaded your dataset and has neither your manifest nor your log.
 - `report` reads the manifest, fetch log, package and outputs to create a

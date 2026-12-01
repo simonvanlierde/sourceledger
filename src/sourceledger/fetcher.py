@@ -29,7 +29,6 @@ from sourceledger.ledger import (
     FetchRecord,
     _commit,
     _copy,
-    _create,
     _doomed,
     _last_records,
     _lock,
@@ -241,7 +240,7 @@ def _download(response: _Response, source: Source, deadline: float, folder: Path
     if encoding not in {"", "identity"}:
         msg = f"{source['id']}: served with Content-Encoding {encoding}, so its bytes are not the file itself"
         raise ValueError(msg)
-    with _doomed(folder, f".{source['id']}.", ".part") as temp, _create(temp) as fh:
+    with _doomed(folder, f".{source['id']}.", ".part") as (temp, fh), fh:
         digest, size = _copy(response, fh, source, deadline)  # ty: ignore[invalid-argument-type]  # addinfourl forwards read1 to its file
     return temp, digest, size
 

@@ -900,3 +900,59 @@ def test_a_temp_name_taken_by_another_file_is_left_alone(
     with pytest.raises(FileExistsError):
         _temp_users(work, upstream)[user]()
     assert [p.read_bytes() for p in work.iterdir() if p.suffix in {".part", ".stdin"}] == [b"not ours"]
+
+
+@pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
+def test_a_file_exists_error_inside_the_block_still_removes_the_temp_file(
+    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the clash on the temp name is kept: the same error from the work on the open file is cleaned up."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+
+    def clash(*_args: object) -> object:
+        raise FileExistsError
+
+    monkeypatch.setattr(ledger, "_copy", clash)
+    monkeypatch.setattr(fetcher, "_copy", clash)
+
+    def run() -> None:
+        if user == "replacing":
+            with ledger._replacing(work / "out.bin"):  # noqa: SLF001
+                clash()
+        elif user == "spooled":
+            with ledger._spooled(_source(), io.BytesIO(b"x")):  # noqa: SLF001
+                pass
+        else:
+            _temp_users(work, upstream)[user]()
+
+    with pytest.raises(FileExistsError):
+        run()
+    assert list(work.iterdir()) == []
+
+
+def test_create_closes_the_descriptor_when_fdopen_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure between os.open and the file object must not leak the descriptor."""
+    opened: list[int] = []
+    closed: list[int] = []
+    real_open, real_close = os.open, os.close
+
+    def spy_open(path: Path, *args: int) -> int:
+        opened.append(real_open(path, *args))
+        return opened[-1]
+
+    def spy_close(fd: int) -> None:
+        closed.append(fd)
+        real_close(fd)
+
+    def failing(*_args: object, **_kwargs: object) -> object:
+        raise MemoryError
+
+    monkeypatch.setattr(os, "open", spy_open)
+    monkeypatch.setattr(os, "close", spy_close)
+    monkeypatch.setattr(os, "fdopen", failing)
+    with pytest.raises(MemoryError):
+        ledger._create(tmp_path / "x")  # noqa: SLF001
+    assert closed == opened
+    assert len(opened) == 1

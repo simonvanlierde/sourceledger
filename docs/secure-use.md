@@ -83,7 +83,7 @@ shown by `revisions`, but not refused.
 ## Record files from other tools with care
 
 `record` takes the file at the path you give it, so treat that path like a manifest URL.
-It applies the same checks as a fetch to the bytes: the `sha256` pin and `max_bytes`. It
+It applies the same checks as a fetch to the bytes: the `sha256` pin, and `max_bytes` when it copies the file. With `copy=False` it only hashes the file and sets no cap. It
 takes only a regular file, never a pipe or device.
 
 The log, the record and `datapackage.json` go out with your dataset, so `record` keeps

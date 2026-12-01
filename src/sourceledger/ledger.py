@@ -119,24 +119,6 @@ def _write_atomic(path: Path, data: bytes) -> None:
         fh.write(data)
 
 
-@contextlib.contextmanager
-def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[Path]:
-    """A fresh temp name in `folder` (the system temp folder when None), removed if the block raises.
-
-    Only the name is made here; the block creates the file with `_create`. The removal is armed
-    before the file exists, so a Ctrl-C at any point after creation leaves nothing behind. A name
-    already taken (64 random bits, so rare) raises FileExistsError and leaves that file alone.
-    """
-    name = Path(folder or tempfile.gettempdir()) / f"{prefix}{secrets.token_hex(8)}{suffix}"
-    try:
-        yield name
-    except FileExistsError:
-        raise  # `_create` found a file already there: not ours to remove
-    except BaseException:
-        name.unlink(missing_ok=True)
-        raise
-
-
 # O_EXCL also refuses a symlink in the file's place. O_BINARY exists only on Windows, where a
 # text-mode descriptor would turn each \n into \r\n.
 _CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
@@ -144,7 +126,38 @@ _CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0
 
 def _create(path: Path) -> IO[bytes]:
     """`path` opened for writing: a new file only the user can read."""
-    return os.fdopen(os.open(path, _CREATE_FLAGS, 0o600), "wb")
+    fd = os.open(path, _CREATE_FLAGS, 0o600)
+    try:
+        return os.fdopen(fd, "wb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+@contextlib.contextmanager
+def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[tuple[Path, IO[bytes]]]:
+    """A new temp file in `folder` (the system temp folder when None): its name and open file.
+
+    The caller closes the file on success. On any error it is closed, then removed (Windows
+    cannot delete an open file). A name already taken (64 random bits, so rare) raises
+    FileExistsError before anything is removed, so that other file is left alone.
+    """
+    name = Path(folder or tempfile.gettempdir()) / f"{prefix}{secrets.token_hex(8)}{suffix}"
+    try:
+        fh = _create(name)
+    except FileExistsError:
+        raise  # not ours to remove
+    except BaseException:  # e.g. Ctrl-C just after the file was made
+        name.unlink(missing_ok=True)
+        raise
+    try:
+        yield name, fh
+    except BaseException:
+        try:
+            fh.close()
+        finally:
+            name.unlink(missing_ok=True)
+        raise
 
 
 @contextlib.contextmanager
@@ -155,8 +168,8 @@ def _replacing(path: Path) -> Generator[IO[bytes]]:
     don't share it, and it is created rather than opened, so a symlink in its place is
     never followed. On an error the temp file is removed and `path` is left as it was.
     """
-    with _doomed(path.parent, f".{path.name}.", ".part") as temp:
-        with _create(temp) as fh:
+    with _doomed(path.parent, f".{path.name}.", ".part") as (temp, fh):
+        with fh:
             yield fh
             fh.flush()
             os.fsync(fh.fileno())
@@ -588,7 +601,7 @@ def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Pa
     if raw is None:
         with _open_regular(path) as (src, _):
             return (*_copy(src, None, source, math.inf), None)
-    with _doomed(raw, f".{source['id']}.", ".part") as temp, _create(temp) as fh, _open_regular(path) as (src, _):
+    with _doomed(raw, f".{source['id']}.", ".part") as (temp, fh), fh, _open_regular(path) as (src, _):
         digest, size = _copy(src, fh, source, math.inf)  # a local copy has no time budget
     return digest, size, temp
 
@@ -618,8 +631,7 @@ def _spooled(source: Source, stream: _Reader) -> Generator[Path]:
     Read before the lock is taken, so a slow pipe keeps no other fetch waiting. In the system's
     temp folder, not in `raw`, where a lock holder sweeps `.part` files.
     """
-    with _doomed(None, f"sourceledger-{source['id']}.", ".stdin") as name:
-        out = _create(name)  # before the try: a name already taken is not ours to remove
+    with _doomed(None, f"sourceledger-{source['id']}.", ".stdin") as (name, out):
         try:
             with out:
                 _, size = _copy(stream, out, source, math.inf)
