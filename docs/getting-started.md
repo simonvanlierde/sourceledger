@@ -36,7 +36,7 @@ from pathlib import Path
 
 publisher = Path("publisher/annual.csv")
 publisher.parent.mkdir(exist_ok=True)
-publisher.write_text("year,co2_ppm\n2022,417.06\n2023,419.31\n", encoding="utf-8")
+publisher.write_text("year,co2_ppm\n2022,417.06\n2023,419.31\n", encoding="utf-8", newline="\n")
 Path("sources.toml").write_text(
     f'''[[source]]
 id = "co2"
@@ -97,6 +97,7 @@ publisher = Path("publisher/annual.csv")
 publisher.write_text(
     publisher.read_text(encoding="utf-8").replace("419.31", "419.32"),
     encoding="utf-8",
+    newline="\n",
 )
 ```
 

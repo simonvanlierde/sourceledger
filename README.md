@@ -139,7 +139,14 @@ Not planned:
 
 Ideas and requests are welcome as [issues](https://github.com/simonvanlierde/sourceledger/issues).
 
-## Contributing
+## Development
+
+To run the checks from a checkout (needs [uv](https://docs.astral.sh/uv/) and [just](https://just.systems)):
+
+```sh
+uv sync
+just check
+```
 
 [Contributing](.github/CONTRIBUTING.md) covers tests, coding standards, git hooks and building the documentation. [Governance](GOVERNANCE.md) explains project decisions.
 Report vulnerabilities through [Security](.github/SECURITY.md).
