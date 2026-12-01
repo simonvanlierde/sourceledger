@@ -34,8 +34,12 @@ Use the existing weekly trial in a World Development Indicators (WDI) pipeline. 
 pipeline keeps its own retrieval and comparison rules. Aim to capture a real publisher
 change within three months of the first scheduled report.
 Document the changed source version, the affected output and the maintainer's decision to
-rebuild or keep the existing release. Then use two published releases to test what a dataset
-recipient can learn from their provenance records alone.
+rebuild or keep the existing release.
+
+A recipient holds two release folders and no fetch logs. `sourceledger revisions OLD NEW`
+compares the two releases' metadata. It shows which inputs, vintages and outputs changed.
+Test it on two published releases: the recipient should be able to trace one change to its
+source version from the two folders alone.
 
 The WDI pilot matched [360 adjacent comparisons across 121 archived vintages](https://github.com/simonvanlierde/sourceledger/issues/107)
 using SourceLedger's row-alignment API.

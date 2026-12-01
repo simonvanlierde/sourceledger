@@ -1,9 +1,12 @@
-usage: sourceledger revisions [-h] [--json] OLD_LOG
+usage: sourceledger revisions [-h] [--json] OLD [NEW]
 
-List the sources whose bytes changed since an earlier log.
+Compare two releases, or list sources changed since an earlier log.
 
 positional arguments:
-  OLD_LOG     an earlier copy of data/fetches.jsonl
+  OLD         an earlier copy of data/fetches.jsonl, or with NEW the older
+              release folder or datapackage.json
+  NEW         the newer release folder or datapackage.json: compare the two
+              releases, metadata only
 
 options:
   -h, --help  show this help message and exit
@@ -11,3 +14,4 @@ options:
 
 example:
   sourceledger revisions before.jsonl --json
+  sourceledger revisions v1/ v2/

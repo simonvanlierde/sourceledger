@@ -8,6 +8,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Added
+
+- [`sourceledger revisions OLD NEW`](docs/reference.md#comparing-releases) compares the resources and excluded inputs in two release descriptors. It shows what was added or removed and which input hashes, vintages or output hashes changed. Use `--json` or `sourceledger.compare_releases()` to get the comparison as structured data.
+
 ### Changed
 
 - `sourceledger build --help` and the main help now say `build` writes `data/processed/datapackage.json`, not a `datapackage.json` in the project root.

@@ -167,6 +167,23 @@ the other resources and their revisions. Dataset releases preserve this field.
   `sourceledger revisions before.jsonl`. It prints `no revisions` when no source changed.
   A weekly CI run can use it to report a publisher's revision.
 
+- `revisions OLD NEW` compares two releases when you hold the folders but no fetch logs.
+  Each argument is a release folder or the path of its `datapackage.json`. Resources pair by
+  `name`, and [excluded inputs](decisions/0008-excluded-cache-inputs.md) by ID. Each is
+  `added`, `removed`, `unchanged` or `changed`, and a changed one lists which of these
+  differ, with the old and new value: the input bytes (`sourceledger.raw_sha256`, or an
+  excluded input's `sha256` and `bytes`), the `vintage` and the output `hash`. Licence,
+  version and authors are not compared, and a renamed resource is one removed and one added.
+  Text output has one line per resource that is not unchanged, a summary line for the
+  excluded inputs (`1,308 excluded inputs: 1,301 unchanged, 7 changed`) followed by the
+  ones that are not unchanged, and a last line that says the check read metadata only.
+  It hashes no file, so run `verify` on each folder first:
+  `sourceledger verify v1 && sourceledger verify v2 && sourceledger revisions v1 v2`.
+  It exits 0 when both descriptors can be read and their comparison metadata is valid.
+  An unreadable descriptor or invalid comparison metadata exits 3. A single release is
+  a usage error. The library function is
+  `compare_releases()`, which returns the same entries as `--json`.
+
 - `status` prints one line per source: its id, status and vintage, when its last logged
   version was fetched (or `never`), the start of its SHA-256, its licence, and whether
   the raw file may be republished. It reads the manifest and the log, never the network.
@@ -214,8 +231,8 @@ every system, also when redirected to a file on Windows.
 | --- | --- |
 | 0 | Done, with nothing to report. `revisions` exits 0 when sources changed: your downstream checks decide what a revision breaks. `report` exits 0 when it writes a report, even one that lists problems. |
 | 1 | Problems found: `validate` or `verify` found at least one, or `release` refused its input or found a problem in the folder. |
-| 2 | Usage error: an unknown stage or option, a missing argument, or an `--only` or `record` id that is not in `sources.toml`, a `--retrieved-at` that is not an ISO 8601 time, or `record ID -` with no input piped to stdin. Nothing is written. |
-| 3 | Could not run: a missing or invalid file, a failed download, another fetch holding the lock, a validator `release` needs that is not installed or that stopped without a result, or an unexpected error such as a project's parser failing, printed as one `error:` line with its type. When some sources fail to fetch, the others are still written and logged. |
+| 2 | Usage error: an unknown stage or option, a missing argument, a single release given to `revisions`, or an `--only` or `record` id that is not in `sources.toml`, a `--retrieved-at` that is not an ISO 8601 time, or `record ID -` with no input piped to stdin. Nothing is written. |
+| 3 | Could not run: a missing or invalid file (for `revisions OLD NEW`, a path that is no release, or a `datapackage.json` that is not JSON or has no `resources`), a failed download, another fetch holding the lock, a validator `release` needs that is not installed or that stopped without a result, or an unexpected error such as a project's parser failing, printed as one `error:` line with its type. When some sources fail to fetch, the others are still written and logged. |
 | 130 | Interrupted with Ctrl-C. The help message explains how to retry. For `record ID -`, check the recorded file and fetch log, then pipe in the input again if needed. With `--json` the report still prints, and `fetch` lists the sources fetched before. The command ends by SIGINT, so a shell loop around it stops too. On Windows it exits 130. `main()` returns 130, so a project's own command calls `sourceledger.entry()` to end by SIGINT ([custom readers](recipes.md#write-a-custom-reader)). |
 
 ## JSON reports
@@ -246,7 +263,8 @@ still appear on stderr. `init`, `attribution` and `report` do not accept `--json
 | `build` | `outputs`, `package` | One `{path, rows}` object per file written, with `rows` `null` for a file copied unchanged, and the path of `datapackage.json`. |
 | `validate` | `problems` | The same list of problem messages the Python function returns. |
 | `verify` | `problems` | The same list of problem messages the Python function returns. |
-| `revisions` | `revisions` | One object per changed source, in current-log order. New sources are excluded, as in text output. |
+| `revisions OLD_LOG` | `revisions` | One object per changed source, in current-log order. New sources are excluded, as in text output. |
+| `revisions OLD NEW` | `resources`, `excluded_inputs` | One object per resource and per excluded input, unchanged ones too; see [Comparing releases](#comparing-releases). |
 | `release` | `files`, `excluded`, `formats`, `validators` | The paths in the folder, the ids left out, `"written"` or `"skipped"` for each optional format, and the `file`, `name` and `version` of each check that ran. A refused release has `problems` and `validators` instead. |
 | `release --check` | `problems`, `validators` | The problems found, and each check that ran. |
 
@@ -271,6 +289,17 @@ Each revision has `source_id`, `before_sha256` and `after`.
 `before_sha256` is the earlier full hash. `after` is the complete latest fetch record,
 with the same fields as a line in `data/fetches.jsonl`.
 The two logs must exist. An empty `revisions` list means no existing source changed bytes.
+
+### Comparing releases
+
+`revisions OLD NEW --json` has `resources` and `excluded_inputs` in place of `revisions`.
+Each is a list in NEW's order, then the entries only OLD has, in OLD's order. An entry has
+`name` (resources) or `id` (excluded inputs), a `status` of `added`, `removed`, `unchanged` or
+`changed`, and `changes`. `changes` is empty unless the status is `changed`. Then it maps each
+differing field to `{"old", "new"}`, with `null` for a value a package does not state. The
+fields are `raw_sha256`, `vintage` and `hash` for a resource, and `sha256` and `bytes` for an
+excluded input. Hashes and vintages are strings. `hash` keeps its `sha256:` prefix.
+A stated byte count is a non-negative integer.
 
 ### Problems, failures and exit codes
 

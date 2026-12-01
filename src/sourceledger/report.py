@@ -22,7 +22,16 @@ from sourceledger.builder import (
     _resource,
     _stamp,
 )
-from sourceledger.ledger import FETCH_LOG, RAW, _digest, _last_records, _open_regular, _sha256, current_record
+from sourceledger.ledger import (
+    FETCH_LOG,
+    RAW,
+    _digest,
+    _is_record,
+    _last_records,
+    _open_regular,
+    _sha256,
+    current_record,
+)
 from sourceledger.manifest import (
     FILE_FORMAT,
     IMPLEMENTED,
@@ -32,6 +41,7 @@ from sourceledger.manifest import (
     _vintage,
     implemented,
     output_name,
+    printable,
     raw_name,
     select,
 )
@@ -343,6 +353,153 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
     if external_inputs is not None:
         problems.extend(_excluded_input_problems(package.get("excluded_inputs", {}), external_inputs))
     return problems
+
+
+def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
+    """Compare two releases by their metadata: which resources and excluded inputs were added, removed or changed.
+
+    `old` and `new` are each a release folder or a `datapackage.json`. Resources pair by `name` and
+    compare `sourceledger.raw_sha256`, `sourceledger.vintage` and `hash`. Excluded inputs pair by id and
+    compare `sha256` and `bytes`. Entries come in `new` order, then the removed ones in `old` order. Each
+    entry has `status` (added, removed, unchanged or changed) and `changes`: `{field: {"old", "new"}}`,
+    empty unless changed. No file is read except the two packages, so run `verify` on each folder to
+    check its files. Raises OSError when a package cannot be read, and ValueError for invalid JSON or
+    comparison metadata.
+    """
+    before, after = _read_package(old), _read_package(new)
+    return {
+        "resources": _compare(_by_resource(before, old), _by_resource(after, new), "name"),
+        "excluded_inputs": _compare(_excluded(before, old), _excluded(after, new), "id"),
+    }
+
+
+def is_release(path: Path) -> bool:
+    """Recognize a release folder or descriptor while allowing any filename for a fetch log."""
+    try:
+        if (path / DATAPACKAGE).is_file():
+            return True
+        return path.name == DATAPACKAGE and not _is_record(_read_package(path))
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
+def _read_package(path: Path) -> dict[str, Any]:
+    """The parsed datapackage.json of a release folder or at `path`, with a list of resources."""
+    file = path / DATAPACKAGE if path.is_dir() else path
+    try:
+        package = json.loads(read_received(file).decode())
+    except UnicodeDecodeError as error:
+        msg = f"{file.as_posix()} is not UTF-8 text"
+        raise ValueError(msg) from error
+    except json.JSONDecodeError as error:
+        msg = f"{file.as_posix()} is not valid JSON: {error}"
+        raise ValueError(msg) from error
+    if not isinstance(package, dict) or not isinstance(package.get("resources"), list):
+        msg = f"{file.as_posix()} has no list of resources"
+        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+    return package
+
+
+def _comparison_text(value: object, field: str, label: str) -> str | None:
+    """A comparison field as text or null. Raise ValueError for another type."""
+    if value is None or isinstance(value, str):
+        return value
+    msg = f"{label}: {field} must be a string or null"
+    raise ValueError(msg)
+
+
+def _by_resource(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any]]:
+    """Each resource's compared fields by name. Raise ValueError for invalid fields or duplicate names."""
+    found: dict[str, dict[str, Any]] = {}
+    for resource in package["resources"]:
+        name = resource.get("name") if isinstance(resource, dict) else None
+        if not isinstance(name, str) or name in found:
+            msg = f"datapackage.json: resource name {name!r} is missing or repeated"
+            raise ValueError(msg)
+        stamp = resource.get("sourceledger")
+        stamp = stamp if isinstance(stamp, dict) else {}
+        label = f"{path.as_posix()}: resource {name!r}"
+        found[name] = {
+            "raw_sha256": _comparison_text(stamp.get("raw_sha256"), "raw_sha256", label),
+            "vintage": _comparison_text(stamp.get("vintage"), "vintage", label),
+            "hash": _comparison_text(resource.get("hash"), "hash", label),
+        }
+    return found
+
+
+def _excluded(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any]]:
+    """Each excluded input's `sha256` and `bytes` by id. Raise ValueError for invalid fields."""
+    listed = package.get("excluded_inputs", {})
+    if not isinstance(listed, dict):
+        msg = "datapackage.json: excluded_inputs must be an object"
+        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+    found = {}
+    for sid, fingerprint in listed.items():
+        fields = fingerprint if isinstance(fingerprint, dict) else {}
+        label = f"{path.as_posix()}: excluded input {sid!r}"
+        size = fields.get("bytes")
+        if size is not None and (type(size) is not int or size < 0):
+            msg = f"{label}: bytes must be a non-negative integer or null"
+            raise ValueError(msg)
+        found[sid] = {"sha256": _comparison_text(fields.get("sha256"), "sha256", label), "bytes": size}
+    return found
+
+
+def _compare(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    """One entry per name in `new`, then per name only in `old`."""
+    entries = []
+    for name in [*new, *(n for n in old if n not in new)]:
+        if name not in old:
+            entries.append({key: name, "status": "added", "changes": {}})
+        elif name not in new:
+            entries.append({key: name, "status": "removed", "changes": {}})
+        else:
+            fields = {**old[name], **new[name]}
+            changes = {
+                f: {"old": old[name].get(f), "new": new[name].get(f)}
+                for f in fields
+                if old[name].get(f) != new[name].get(f)
+            }
+            entries.append({key: name, "status": _CHANGED if changes else _UNCHANGED, "changes": changes})
+    return entries
+
+
+_HASHES = ("raw_sha256", "sha256", "hash")
+_CHANGED, _UNCHANGED = "changed", "unchanged"
+
+
+def _shown(field: str, value: object) -> str:
+    """A changed value for one text line: a hash cut to 12 characters, a size with commas."""
+    if value is None:
+        return "none"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return f"{value:,}"
+    text = printable(str(value))
+    return text.removeprefix("sha256:")[:12] if field in _HASHES else text
+
+
+def _entry_line(entry: dict[str, Any], key: str) -> str:
+    """`added NAME`, `removed NAME` or `changed NAME: field old -> new; ...`."""
+    name = printable(entry[key])
+    if entry["status"] != _CHANGED:
+        return f"{entry['status']} {name}"
+    moves = "; ".join(
+        f"{field} {_shown(field, c['old'])} -> {_shown(field, c['new'])}" for field, c in entry["changes"].items()
+    )
+    return f"changed {name}: {moves}"
+
+
+def comparison_lines(result: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """The text of `compare_releases`: each changed resource, then the excluded inputs."""
+    resources = [e for e in result["resources"] if e["status"] != _UNCHANGED]
+    lines = [_entry_line(e, "name") for e in resources] or ["no resource changed"]
+    excluded = result["excluded_inputs"]
+    if excluded:
+        counts = {s: sum(e["status"] == s for e in excluded) for s in (_UNCHANGED, _CHANGED, "added", "removed")}
+        said = ", ".join(f"{n:,} {s}" for s, n in counts.items() if n)
+        lines.append(f"{len(excluded):,} excluded inputs: {said}")
+        lines.extend(f"  {_entry_line(e, 'id')}" for e in excluded if e["status"] != _UNCHANGED)
+    return lines
 
 
 def _excluded_input_problems(records: object, inputs: Mapping[str, Path]) -> list[str]:
