@@ -10,10 +10,17 @@ which inputs and outputs changed. These are the proposed priorities for getting 
 
 ## Now · Verify a real release from a clean environment
 
-Use a frozen research dataset from the [R9lab vocabulary pipeline](https://github.com/simonvanlierde/r9lab-vocabulary)
-for the first deposit pilot. Build on the [pinned Pooch workflow](recipes.md#pooch).
-Pooch retrieves the files and SourceLedger records the exact inputs and checks the outputs.
-Deposit the archive in Zenodo for a version-specific DOI.
+Deposit a frozen research dataset in Zenodo with a version-specific DOI.
+
+The [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census) is the first
+candidate. Its release already builds and verifies with SourceLedger 0.7.0. The 545 MiB package
+records 1,308 Europe PMC bulk files (169 GB) by hash and doesn't copy them. Publication waits on
+the census's own statement licence declaration.
+
+The [R9lab vocabulary pipeline](https://github.com/simonvanlierde/r9lab-vocabulary) records its
+inputs with SourceLedger and follows once it has a frozen dataset. It builds on the
+[pinned Pooch workflow](recipes.md#pooch): Pooch retrieves the files, and SourceLedger records
+the exact inputs and checks the outputs.
 
 - Start with a frozen research dataset whose reuse terms can be checked before publication.
 - Have someone outside the producing pipeline verify the archive with
@@ -42,7 +49,7 @@ case with stable source identifiers and domain-specific comparison rules.
 | Existing workbook pipeline | Keep its workbook reader and supplement steps. Check that release and verification cover a pipeline with different inputs and reuse terms. |
 | [project-templates](https://github.com/simonvanlierde/project-templates) | Share a proven verification example through the existing data-pipeline template. Render a fresh project and run the example there before updating the template. |
 | [citesync](https://github.com/simonvanlierde/citesync) | Keep software citation files in sync with citesync. Pass dataset-specific CodeMeta to the existing [release command](reference.md#release-a-dataset) when the dataset has its own DOI or licence. |
-| [CRediT Matrix](https://github.com/simonvanlierde/credit-matrix/tree/main/integrations/ro-crate) | Test its attribution fragment against a dataset release once the [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census) has a frozen input extract. Check profile compatibility and validate the combined RO-Crate before documenting the recipe. |
+| [CRediT Matrix](https://github.com/simonvanlierde/credit-matrix/tree/main/integrations/ro-crate) | Test its attribution fragment against the census release. Check profile compatibility and validate the combined RO-Crate before documenting the recipe. |
 
 ## By the end of 2027 · Verify adoption across projects
 
@@ -51,6 +58,9 @@ case with stable source identifiers and domain-specific comparison rules.
 | Three DOI-versioned datasets | Each deposit links to its verification instructions, and someone outside the producing pipeline verifies its archive. |
 | Three maintained pipeline integrations, including one independent team | The team runs SourceLedger in its own release or revision workflow and can share the evidence publicly. |
 | One worked case from a real publisher revision | A reader can follow the input change, identify an affected output and understand the decision about the next release. |
+
+Where it stands in December 2026: four pipelines I maintain run SourceLedger, two of them in
+public repositories. None has a DOI deposit yet, and no independent team uses it.
 
 Start the independent pilot with a team that builds a dataset from published inputs. The PUDL
 recipe gives them a way to test provenance across two releases using
