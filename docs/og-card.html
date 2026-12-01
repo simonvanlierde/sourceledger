@@ -3,100 +3,86 @@
 <head>
 <meta charset="utf-8">
 <title>sourceledger social card</title>
-<!-- Source of docs/assets/og.png. Render: see README.md, "Social card". -->
+<!-- Source of docs/assets/og.png. Render: see README.md, "Social card".
+     Ruled archival ledger paper on top with the identity in the centred 630 px column (x 285..915),
+     and the full 3-step chain-of-custody panel across the bottom (with the SHA-256 record centred). -->
 <style>
   @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-400-latin.woff2") format("woff2"); font-weight: 400; }
   @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-400-italic-latin.woff2") format("woff2"); font-weight: 400; font-style: italic; }
   @font-face { font-family: "IBM Plex Sans"; src: url("assets/fonts/plex-sans-latin.woff2") format("woff2"); font-weight: 400 600; }
   @font-face { font-family: "IBM Plex Mono"; src: url("assets/fonts/ibm-plex-mono-400-latin.woff2") format("woff2"); font-weight: 400; }
   :root {
-    --ground: #f4f1ea; --paper: #faf8f4; --ink: #1b1a18; --muted: #59554d;
-    --line: #cbc5b8; --accent: #1e3f78; --wash: #e8edf5;
+    --ground: #f4f1ea; --ink: #1b1a18; --muted: #59554d; --rule: #d8d2c5;
+    --accent: #1e3f78; --panel: #1e3f78; --on-panel: #f4f1ea; --signal: #bfd5ff;
+    --dim: #c6d4ea; --node-rule: #7e9ac7;
     --display: "Newsreader", Georgia, serif;
     --sans: "IBM Plex Sans", Arial, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
   }
   * { box-sizing: border-box; margin: 0; }
   html, body {
-    width: 1200px; height: 630px; overflow: hidden;
-    background: var(--ground); color: var(--ink); font-family: var(--sans);
-    position: relative;
+    position: relative; width: 1200px; height: 630px; overflow: hidden;
+    color: var(--ink); font-family: var(--sans);
+    /* Archival ledger lines behind the upper paper area. */
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 43px, var(--rule) 43px 44px) 0 12px / 100% 340px no-repeat,
+      var(--ground);
   }
-  /* Centred 630x630 square-crop safe column (285px margins left and right). */
-  .safe {
-    position: absolute; left: 285px; top: 0; width: 630px; height: 630px;
-    padding: 44px 20px 40px;
-    display: flex; flex-direction: column;
+  /* Centred 630 px safe column (x 285..915) for the identity. */
+  main {
+    position: absolute; left: 285px; top: 0; width: 630px; height: 336px;
+    padding: 30px 14px 20px;
+    display: flex; flex-direction: column; justify-content: space-between;
   }
   header {
-    padding-bottom: 22px; border-bottom: 2px solid var(--ink);
-    display: flex; align-items: center; gap: 18px;
+    padding-bottom: 14px; border-bottom: 2px solid var(--ink);
+    display: flex; align-items: center; gap: 16px;
   }
-  h1 { font: 400 72px/1 var(--display); letter-spacing: -0.02em; color: var(--ink); }
-  .job {
-    margin-top: 26px;
-    font: italic 400 36px/1.25 var(--display); color: var(--muted);
+  h1 { font: 400 68px/1 var(--display); letter-spacing: -0.02em; color: var(--ink); }
+  .job { margin-top: 12px; font: italic 400 34px/1.2 var(--display); color: var(--muted); }
+  .url { font: 400 30px/1.2 var(--mono); color: var(--accent); }
+
+  /* Full-width Prussian blue chain-of-custody panel across the bottom. */
+  ol {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 294px;
+    margin: 0; padding: 28px 44px 30px; list-style: none;
+    background: var(--panel); color: var(--on-panel);
+    border-top: 2px solid var(--ink);
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px;
   }
-  .proof {
-    margin-top: 32px;
-    background: var(--paper); border: 1px solid var(--line);
-    border-left: 4px solid var(--accent); border-radius: 2px;
-    padding: 22px 24px;
-    display: flex; flex-direction: column; gap: 18px;
+  li { position: relative; display: flex; flex-direction: column; border-top: 2px solid var(--node-rule); padding-top: 14px; }
+  li:not(:last-child)::after {
+    content: ""; position: absolute; top: -9px; right: -46px; width: 36px; height: 16px;
+    background: var(--signal); clip-path: polygon(0 40%, 62% 40%, 62% 0, 100% 50%, 62% 100%, 62% 60%, 0 60%);
   }
-  .proof-row {
-    display: flex; align-items: baseline; justify-content: space-between;
-    font: 400 36px/1.2 var(--mono); letter-spacing: -0.02em;
-  }
-  .proof-row.delta { justify-content: flex-start; gap: 14px; }
-  .old { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
-  .arrow { color: var(--accent); }
-  .new { color: var(--ink); }
-  .proof-row.meta {
-    padding-top: 16px; border-top: 1px solid var(--line);
-  }
-  .hash { color: var(--muted); }
-  .ok {
-    color: var(--accent); background: var(--wash);
-    border: 1px solid var(--accent); border-radius: 2px;
-    padding: 2px 12px;
-  }
-  footer {
-    margin-top: auto; padding-top: 20px; border-top: 1px solid var(--line);
-  }
-  .url {
-    display: block;
-    font: 400 32px/1.1 var(--mono); letter-spacing: -0.025em;
-    color: var(--accent); white-space: nowrap;
-  }
+  h2 { font: 600 28px/1.15 var(--sans); color: var(--on-panel); }
+  .sub { margin-top: 5px; font: 400 22px/1.25 var(--mono); color: var(--dim); }
+  code { display: block; font: 400 36px/1.2 var(--mono); color: var(--signal); letter-spacing: -0.02em; }
+  code.old { margin-top: auto; color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2.5px; }
+  code:not(.old) { margin-top: 4px; }
+  code.solo { margin-top: auto; }
 </style>
 </head>
 <body>
-<div class="safe">
-  <header>
-    <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
-      <rect width="24" height="24" rx="3" fill="#1e3f78"/>
-      <path d="M5.5 7.5h13M5.5 12h8.5M5.5 16.5h13" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
-      <circle cx="17.75" cy="12" r="2.1" fill="#bfd5ff"/>
-    </svg>
-    <h1>sourceledger</h1>
-  </header>
-  <p class="job">Fetch or record a dataset's public files with provenance.</p>
-  <!-- Values are the revision example in docs/_data/revision.json. -->
-  <div class="proof">
-    <div class="proof-row delta">
-      <span class="old">419.31</span>
-      <span class="arrow" aria-hidden="true">&rarr;</span>
-      <span class="new">419.32 ppm</span>
-    </div>
-    <div class="proof-row meta">
-      <span class="hash">SHA-256</span>
-      <span class="ok">0 problems</span>
-    </div>
+<main>
+  <div>
+    <header>
+      <svg width="50" height="50" viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="24" height="24" rx="3" fill="#1e3f78"/>
+        <path d="M5.5 7.5h13M5.5 12h8.5M5.5 16.5h13" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+        <circle cx="17.75" cy="12" r="2.1" fill="#bfd5ff"/>
+      </svg>
+      <h1>sourceledger</h1>
+    </header>
+    <p class="job">Fetch or record a dataset's public files with provenance.</p>
   </div>
-  <footer>
-    <span class="url">simonvanlierde.com/sourceledger</span>
-  </footer>
-</div>
+  <p class="url">simonvanlierde.com/sourceledger</p>
+</main>
+<!-- Values are the revision example in docs/_data/revision.json: the 2023 value and the first 12 characters of each SHA-256. -->
+<ol>
+  <li><h2>Published source</h2><p class="sub">annual.csv, 2023</p><code class="old">419.31 ppm</code><code>419.32 ppm</code></li>
+  <li><h2>Recorded download</h2><p class="sub">SHA-256, first 12</p><code class="old">943000a3ec89</code><code>b5e4e235da30</code></li>
+  <li><h2>Built output</h2><p class="sub">data/processed/co2.csv</p><code class="solo">0 problems</code></li>
+</ol>
 </body>
 </html>
