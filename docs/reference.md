@@ -137,7 +137,7 @@ the other resources and their revisions. Dataset releases preserve this field.
 - `record ID PATH` takes in a file that another tool, such as pooch, DVC or your own
   script, downloaded for source `ID`. It copies the file into `data/raw/`, checks the
   `sha256` pin, and writes the same log line and record as `fetch`, with `recorded_at` set
-  to now. The file must be a regular file within the source's `max_bytes`. The library
+  to now. The file must be a regular file. With a copy (the default) it must be within the source's `max_bytes`; `copy=False` only hashes it and sets no cap. The library
   function is `record()`.
   - `-` as `PATH` reads stdin and stores the bytes under the name `fetch` gives the source.
     Use `./-` for a file named `-`. The read finishes before sourceledger takes the lock, so

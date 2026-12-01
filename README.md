@@ -77,6 +77,11 @@ sourceledger release --check release-v1
 `build` and `release` shows what they would write. Exit code 1 means `validate` or `release` found problems, 2 a
 usage error and 3 that a stage could not run; see [options and exit codes](docs/reference.md#options-output-and-exit-codes).
 
+To see what a publisher changed, copy the log before you fetch and run `sourceledger revisions before.jsonl`.
+If you hold two release folders and no logs, run `sourceledger verify v1 && sourceledger verify v2 && sourceledger revisions v1 v2`.
+It reports which resources and excluded inputs were added, removed or changed, from the metadata alone.
+See [comparing releases](docs/reference.md#comparing-releases).
+
 For Parquet outputs, see [table output formats](docs/reference.md#table-output-format).
 
 `sourceledger` reads CSV (gzipped or not), JSON and Excel, by each source's `format` or its

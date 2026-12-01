@@ -13,7 +13,8 @@ the downloading, keep it, and hand each file to `record`. The file gets the same
 record and provenance columns as a fetched one, marked as recorded rather than fetched.
 
 `record` copies the file into `data/raw/` and leaves the original where it is. It checks
-the source's `sha256` pin and `max_bytes`, refuses a URL that holds a user name or
+the source's `sha256` pin. With a copy (the default) it also checks `max_bytes`; `copy=False`
+only hashes the file and sets no cap. It refuses a URL that holds a user name or
 password, and keeps another URL without its query, where a signed download link keeps its
 secret. Pass `retrieved_at` only when the tool tells you when it downloaded the file:
 without it, the record states no download time instead of guessing one.
@@ -197,7 +198,7 @@ If your project ships `sources.toml` inside its package, pass the path as
 kind sets this up, with CI and a weekly revision report.
 
 The stages are also functions: `load_manifest`, `fetch`, `record`, `build`, `validate`,
-`revisions`, `status`, `attribution`, `verify`, `release`, `check_release`, `report` and
+`revisions`, `compare_releases` (two release folders or descriptors), `status`, `attribution`, `verify`, `release`, `check_release`, `report` and
 `entry`. `verified(source)` returns a source's fetch record and raw bytes after checking that
 both are current, for a reader that needs them.
 
