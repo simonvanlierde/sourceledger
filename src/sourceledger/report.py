@@ -419,9 +419,11 @@ def _by_resource(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any
         if not isinstance(name, str) or name in found:
             msg = f"{path.as_posix()}: resource name {name!r} is missing or repeated"
             raise ValueError(msg)
-        stamp = resource.get("sourceledger")
-        stamp = stamp if isinstance(stamp, dict) else {}
         label = f"{path.as_posix()}: resource {name!r}"
+        stamp = resource.get("sourceledger", {})  # absent in a package sourceledger did not build
+        if not isinstance(stamp, dict):
+            msg = f"{label}: sourceledger must be an object"
+            raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
         found[name] = {
             "raw_sha256": _comparison_text(stamp.get("raw_sha256"), "raw_sha256", label),
             "vintage": _comparison_text(stamp.get("vintage"), "vintage", label),

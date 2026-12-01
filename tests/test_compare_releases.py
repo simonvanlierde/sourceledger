@@ -325,6 +325,7 @@ def test_a_release_given_alone_under_json_is_the_failure_envelope(
         ('{"resources": [1]}', "resource name None is missing or repeated"),
         ('{"resources": [{"name": "t"}, {"name": "t"}]}', "resource name 't' is missing or repeated"),
         ('{"resources": [], "excluded_inputs": []}', "excluded_inputs must be an object"),
+        ('{"resources": [{"name": "t", "sourceledger": "x"}]}', "resource 't': sourceledger must be an object"),
         ("\xff", "is not UTF-8 text"),
     ],
 )
