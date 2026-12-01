@@ -132,13 +132,16 @@ def test_an_excluded_input_that_is_not_an_object_is_refused(fingerprint: object,
         compare_releases(good, bad)
 
 
-def test_a_package_nested_too_deeply_is_a_value_error(tmp_path: Path) -> None:
+def test_a_package_nested_too_deeply_is_a_value_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The depth the JSON decoder reaches before RecursionError depends on the machine, so raise it directly."""
     good = _release(tmp_path / "good", [_resource("t")])
-    bad = tmp_path / "bad"
-    bad.mkdir()
-    (bad / "datapackage.json").write_text("[" * 100_000, encoding="utf-8")
+
+    def too_deep(_: str) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", too_deep)
     with pytest.raises(ValueError, match=r"datapackage\.json is nested too deeply$"):
-        compare_releases(good, bad)
+        compare_releases(good, good)
 
 
 def test_one_excluded_input_is_counted_in_the_singular(tmp_path: Path) -> None:
