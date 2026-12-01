@@ -316,7 +316,8 @@ A publisher that issues numbered releases changes the file and the URL together.
 (PUDL) publishes its tables under CC-BY-4.0. This recipe fetches one table from the
 v2026.9.0 and v2026.10.0 releases, lets sourceledger report that the file changed and
 which release each version came from, and then uses a short script to find what changed.
-It downloads about 23 MB.
+It ends by building a release folder of each version and comparing the two, which is what
+someone who holds only those folders can do. It downloads about 23 MB.
 
 Save this as `sources.toml`. The Parquet file is kept as it is, so the source needs
 `format = "file"`:
@@ -348,13 +349,23 @@ cp data/fetches.jsonl before.jsonl
 pudl-generators  new        12,979,286 B  048faf5314ba  PUDL v2026.9.0, DOI 10.5281/zenodo.22720286  https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.9.0/out_eia__yearly_generators.parquet
 ```
 
+Build and release this version, so the folder `v1` holds the file and its provenance:
+
+```sh
+sourceledger build
+sourceledger release v1
+```
+
 In `sources.toml`, change the version in `url` to `v2026.10.0` and `vintage` to
-`"PUDL v2026.10.0, DOI 10.5281/zenodo.23375698"`. Fetch again and compare:
+`"PUDL v2026.10.0, DOI 10.5281/zenodo.23375698"`. Fetch again, compare the logs, and
+release this version as `v2`:
 
 ```sh
 sourceledger fetch
 cp data/raw/pudl-generators.parquet v2026.10.0.parquet
 sourceledger revisions before.jsonl
+sourceledger build
+sourceledger release v2
 ```
 
 ```text
@@ -363,7 +374,27 @@ pudl-generators  new        10,643,130 B  30160046dfa2  PUDL v2026.10.0, DOI 10.
 ```
 
 That is what sourceledger knows: the bytes differ, and the log ties each version to a
-release and its DOI. It does not read rows. [`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py)
+release and its DOI.
+
+Someone who holds only the two release folders has no fetch logs. They can still check each
+folder and then compare the two:
+
+```sh
+sourceledger verify v1 && sourceledger verify v2 && sourceledger revisions v1 v2
+```
+
+```text
+0 problems
+0 problems
+changed pudl-generators: raw_sha256 048faf5314ba -> 30160046dfa2; vintage PUDL v2026.9.0, DOI 10.5281/zenodo.22720286 -> PUDL v2026.10.0, DOI 10.5281/zenodo.23375698; hash 048faf5314ba -> 30160046dfa2
+compared metadata only; run `sourceledger verify` on each folder to check its files
+```
+
+`revisions` reads only each folder's `datapackage.json`. The `&&` chain matters:
+`verify` hashes the files, so a folder that passes it holds the bytes its package states,
+and `revisions` then says how the two packages differ. Here the output hash equals the raw
+hash because a `format = "file"` source is copied as it is. Neither command reads rows.
+[`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py) [`compare.py`](https://github.com/simonvanlierde/sourceledger/blob/main/docs/examples/pudl-revisions/compare.py)
 is a plain script, outside sourceledger, that diffs the two files and carries the change
 into one number:
 
