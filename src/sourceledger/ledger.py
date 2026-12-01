@@ -124,21 +124,27 @@ def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[Path]:
     """A fresh temp name in `folder` (the system temp folder when None), removed if the block raises.
 
     Only the name is made here; the block creates the file with `_create`. The removal is armed
-    before the file exists, so a Ctrl-C at any point after creation, one inside `mkstemp` included,
-    leaves nothing behind. The name is 64 random bits, so a clash with a foreign file is not a concern.
+    before the file exists, so a Ctrl-C at any point after creation leaves nothing behind. A name
+    already taken (64 random bits, so rare) raises FileExistsError and leaves that file alone.
     """
     name = Path(folder or tempfile.gettempdir()) / f"{prefix}{secrets.token_hex(8)}{suffix}"
     try:
         yield name
+    except FileExistsError:
+        raise  # `_create` found a file already there: not ours to remove
     except BaseException:
         name.unlink(missing_ok=True)
         raise
 
 
+# O_EXCL also refuses a symlink in the file's place. O_BINARY exists only on Windows, where a
+# text-mode descriptor would turn each \n into \r\n.
+_CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+
+
 def _create(path: Path) -> IO[bytes]:
-    """`path` opened for writing, new and private to the user, never following a symlink in its place."""
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    return os.fdopen(os.open(path, flags, 0o600), "wb")
+    """`path` opened for writing: a new file only the user can read."""
+    return os.fdopen(os.open(path, _CREATE_FLAGS, 0o600), "wb")
 
 
 @contextlib.contextmanager
@@ -613,8 +619,9 @@ def _spooled(source: Source, stream: _Reader) -> Generator[Path]:
     temp folder, not in `raw`, where a lock holder sweeps `.part` files.
     """
     with _doomed(None, f"sourceledger-{source['id']}.", ".stdin") as name:
+        out = _create(name)  # before the try: a name already taken is not ours to remove
         try:
-            with _create(name) as out:
+            with out:
                 _, size = _copy(stream, out, source, math.inf)
             if not size:
                 msg = f"{source['id']}: stdin is empty; the download behind it probably failed"

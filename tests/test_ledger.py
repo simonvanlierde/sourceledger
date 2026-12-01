@@ -860,9 +860,12 @@ def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
     monkeypatch.setattr(tempfile, "tempdir", str(work))
     real_open = os.open
 
+    made: list[tuple[str, int]] = []
+
     def interrupted(path: Path, *args: int) -> int:
         fd = real_open(path, *args)
         if Path(path).suffix in {".part", ".stdin"}:
+            made.append((Path(path).name, os.fstat(fd).st_mode & 0o777))
             os.close(fd)
             raise KeyboardInterrupt
         return fd
@@ -871,3 +874,29 @@ def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
     with pytest.raises(KeyboardInterrupt):
         _temp_users(work, upstream)[user]()
     assert [p.name for p in work.iterdir()] == []
+    [(name, mode)] = made
+    # In raw, a lock holder sweeps `.*.part`; the stdin spool is named for the source in the system temp folder.
+    assert name.startswith("sourceledger-example." if user == "spooled" else ".")
+    if os.name == "posix":
+        assert mode == 0o600  # the bytes may be restricted: no other user reads them
+
+
+@pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
+def test_a_temp_name_taken_by_another_file_is_left_alone(
+    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clash on the random temp name refuses to write and keeps the file that was there first."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+    real_open = os.open
+
+    def taken(path: Path, *args: int) -> int:
+        if Path(path).suffix in {".part", ".stdin"}:
+            Path(path).write_bytes(b"not ours")
+        return real_open(path, *args)
+
+    monkeypatch.setattr(os, "open", taken)
+    with pytest.raises(FileExistsError):
+        _temp_users(work, upstream)[user]()
+    assert [p.read_bytes() for p in work.iterdir() if p.suffix in {".part", ".stdin"}] == [b"not ours"]
