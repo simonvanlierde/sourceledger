@@ -131,7 +131,9 @@ where that is acceptable.
 
 Each release is built and published by the
 [release workflow](https://github.com/simonvanlierde/sourceledger/blob/main/.github/workflows/python-release.yml),
-with no API token. PyPI keeps a signed record of the workflow run that built each file. In the commands below, replace `<version>` with the release you downloaded, such as the one in the
+with no API token. PyPI keeps a signed record of the workflow run that built each file.
+These checks use `uvx` (from [uv](https://docs.astral.sh/uv/)) and the GitHub CLI (`gh`) on files downloaded from PyPI or GitHub Releases.
+In the commands below, replace `<version>` with the release you downloaded, such as the one in the
 file name. To check a wheel, pass its path:
 
 ```sh
@@ -142,7 +144,9 @@ uvx pypi-attestations verify pypi --repository https://github.com/simonvanlierde
 GitHub also keeps a signed build-provenance attestation for each file:
 
 ```sh
-gh attestation verify sourceledger-<version>-py3-none-any.whl --repo simonvanlierde/sourceledger
+gh attestation verify sourceledger-<version>-py3-none-any.whl \
+  --repo simonvanlierde/sourceledger \
+  --signer-workflow simonvanlierde/sourceledger/.github/workflows/python-release.yml
 ```
 
 Both fail unless the file is byte for byte the one this repository's workflow built.
@@ -150,17 +154,21 @@ Each GitHub release asset has its provenance beside it as `<asset>.intoto.jsonl`
 so you can check a downloaded file without asking GitHub:
 
 ```sh
-gh attestation verify sourceledger-<version>-py3-none-any.whl --repo simonvanlierde/sourceledger \
+gh attestation verify sourceledger-<version>-py3-none-any.whl \
+  --repo simonvanlierde/sourceledger \
+  --signer-workflow simonvanlierde/sourceledger/.github/workflows/python-release.yml \
   --bundle sourceledger-<version>-py3-none-any.whl.intoto.jsonl
 ```
 
 A release also carries a CycloneDX SBOM (a list of the dependencies), `sourceledger-<version>.tar.gz.cdx.json`.
 It lists the locked dependencies of the `xlsx`, `parquet` and `release` extras, at
 the versions the release was tested with. Its attestation,
-`sourceledger-<version>.tar.gz.sbom.intoto.jsonl`, ties it to the sdist:
+`sourceledger-<version>.tar.gz.sbom.intoto.jsonl`, ties it to the source archive (sdist, `.tar.gz`):
 
 ```sh
-gh attestation verify sourceledger-<version>.tar.gz --repo simonvanlierde/sourceledger \
+gh attestation verify sourceledger-<version>.tar.gz \
+  --repo simonvanlierde/sourceledger \
+  --signer-workflow simonvanlierde/sourceledger/.github/workflows/python-release.yml \
   --bundle sourceledger-<version>.tar.gz.sbom.intoto.jsonl --predicate-type https://cyclonedx.org/bom
 ```
 

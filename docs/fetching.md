@@ -5,7 +5,7 @@ title: Download limits and retries
 
 # Download limits and retries
 
-- It tries four times, waiting 5, 10 and 20 s between attempts, on 429, 500, 502, 503,
+- `fetch` tries four times, waiting 5, 10 and 20 s between attempts, on 429, 500, 502, 503,
   504, network errors and a body cut short. A `Retry-After` header, in seconds or as a
   date, raises the wait to at most 120 s. Any other error status, and a certificate that does
   not verify, fails at once.
@@ -35,7 +35,7 @@ Each line `fetch` prints starts with a status word, set against the last version
 
 - `new`: the bytes differ from the last version logged. Run `build`.
 - `unchanged`: the bytes match the last version.
-- `fetched`: a missing or unusable local copy of bytes already in the log was restored. This
+- `fetched`: `fetch` restored a missing or unusable local copy of bytes already in the log. This
   includes a first fetch after cloning a project that commits its fetch log.
 - `relogged`: the same bytes came in another way, such as fetched after a `record` or under a
   new `url` or `vintage`. Run `build`.

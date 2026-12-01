@@ -27,6 +27,8 @@ keeping the full rows and their provenance. Your code decides which values count
 
 ## Install
 
+Install the command with [uv](https://docs.astral.sh/uv/), a Python package manager:
+
 ```sh
 uv tool install sourceledger
 ```
@@ -39,9 +41,9 @@ Python 3.12 or later is required; Linux, macOS and Windows are supported.
 | --- | --- | --- |
 | `xlsx` | Reading Excel files | `uv tool install 'sourceledger[xlsx]'` |
 | `parquet` | Writing Parquet outputs | `uv tool install 'sourceledger[parquet]'` |
-| `release` | Checking [RO-Crate](https://w3id.org/ro/crate/1.3) and [Croissant](https://docs.mlcommons.org/croissant/) metadata | `uv tool install 'sourceledger[release]'` |
+| `release` | Checking [RO-Crate](https://w3id.org/ro/crate/1.3) (research archive) and [Croissant](https://docs.mlcommons.org/croissant/) (ML dataset) metadata | `uv tool install 'sourceledger[release]'` |
 
-In a Python project, use `uv add 'sourceledger[xlsx]'` and the like.
+In a Python project, use `uv add 'sourceledger[xlsx]'` (or `pip install 'sourceledger[xlsx]'`) with the extra name above.
 This README follows `main`, including [unreleased features](CHANGELOG.md#unreleased).
 
 ## Quick start
@@ -70,7 +72,7 @@ sourceledger release release-v1
 sourceledger release --check release-v1
 ```
 
-`release` writes the folder to publish, and `release --check` checks it as a recipient would.
+`release` writes the folder to publish, and `release --check` checks that folder (for a folder someone sent you, use `verify`, which works offline).
 `sourceledger fetch --help` lists one stage's options, and `--dry-run` on `fetch`, `record`,
 `build` and `release` shows what they would write. Exit code 1 means `validate` or `release` found problems, 2 a
 usage error and 3 that a stage could not run; see [options and exit codes](docs/reference.md#options-output-and-exit-codes).
@@ -139,8 +141,7 @@ Ideas and requests are welcome as [issues](https://github.com/simonvanlierde/sou
 
 ## Contributing
 
-[Contributing](.github/CONTRIBUTING.md) covers the social card, building the documentation, hooks,
-coding standards and tests. [Governance](GOVERNANCE.md) explains project decisions.
+[Contributing](.github/CONTRIBUTING.md) covers tests, coding standards, git hooks and building the documentation. [Governance](GOVERNANCE.md) explains project decisions.
 Report vulnerabilities through [Security](.github/SECURITY.md).
 
 ## License

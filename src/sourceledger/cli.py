@@ -102,7 +102,7 @@ _EPILOG = """\
 a first run:
   {prog} init        write a starter sources.toml
   {prog} fetch       download every source and log it
-  {prog} build       write data/processed/ and data/processed/datapackage.json
+  {prog} build       write outputs and data/processed/datapackage.json
   {prog} validate    check the outputs against the log and the manifest
 
 exit codes:

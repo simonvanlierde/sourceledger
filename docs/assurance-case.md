@@ -65,7 +65,7 @@ It supports the stated behavior; it is not an independent security certification
   The size cap is not a process-memory limit. JSON, Excel and custom readers can hold the
   data and parsed rows in memory. Parquet writing and validation use row batches, but wide
   rows, metadata and encoded dictionaries can still need substantial memory.
-  See [download limits and retries](fetching.md) and [table output formats](reference.md#sourcestoml).
+  See [download limits and retries](fetching.md) and [table output formats](reference.md#table-output-format).
 - **Writes:** Atomic replacement covers one file, not a whole fetch or build. A stopped
   run can leave files from different stages; run `validate` before using its output.
   Do not run build and fetch concurrently. These checks do not defend against a hostile

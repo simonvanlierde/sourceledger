@@ -11,15 +11,13 @@ from the internet.
 
 ## Install
 
-This installs the `sourceledger` command with [uv](https://docs.astral.sh/uv/), a Python package manager:
+You need Python 3.12 or later. Install the `sourceledger` command with [uv](https://docs.astral.sh/uv/), a Python package manager:
 
 ```sh
 uv tool install sourceledger
 ```
 
-Without uv, use `pipx install sourceledger` or `pip install sourceledger`.
-Python 3.12 or later is required. If you did not install uv, run the scripts with `python` in place of
-`uv run --no-project python`.
+Without uv, use `pipx install sourceledger` or `pip install sourceledger`, and run the scripts below with `python` in place of `uv run --no-project python`.
 
 ## Create a small source
 
@@ -60,9 +58,9 @@ Run it. It is safe to run again:
 uv run --no-project python setup.py
 ```
 
-In the manifest, `vintage` is the edition you expect (here a label), `terms` and `license`
-are the publisher's reuse terms in words and as an [SPDX id](https://spdx.org/licenses/),
-and `redistribute = true` says those terms let you republish the raw file.
+In `sources.toml`, `vintage` names the edition you expect (here a label).
+`terms` and `license` record the publisher's reuse terms in words and as an [SPDX id](https://spdx.org/licenses/).
+`redistribute = true` says those terms allow republishing the raw file.
 
 ## Fetch, build and validate
 
@@ -164,7 +162,7 @@ explains why.
 
 ## Release the dataset
 
-When the build validates, write the folder you publish, then check it as a recipient would:
+When the build validates, write the folder you publish, then check it:
 
 ```sh
 sourceledger release release-v1
@@ -178,8 +176,9 @@ left out and listed as `excluded`.
 
 `release` prints two lines, `skipped ro-crate: not in release_formats` and
 `skipped croissant: not in release_formats`. They are normal: the optional
-[RO-Crate](https://w3id.org/ro/crate/1.3) and [Croissant](https://docs.mlcommons.org/croissant/)
-metadata files are off until you set `release_formats`; see
+[RO-Crate](https://w3id.org/ro/crate/1.3) (research archive) and
+[Croissant](https://docs.mlcommons.org/croissant/) (ML dataset) metadata files
+are off until you set `release_formats`; see
 [release a dataset](reference.md#release-a-dataset).
 
 Use `release --check` on a folder you made, as above. For a folder someone sent you, use `verify`: it works
@@ -189,7 +188,9 @@ explains both.
 ## In Python
 
 The same steps work from Python. Save this as `run.py` next to `sources.toml` and run
-`uv run --no-project python run.py` (or `python run.py`):
+`uv run --no-project --with sourceledger python run.py` (inside a uv project, run
+`uv add sourceledger` then `uv run python run.py`; with `pip install sourceledger`, run
+`python run.py`):
 
 ```python
 from pathlib import Path
@@ -205,8 +206,8 @@ for row in sourceledger.read_output(Path("data/processed/co2.csv")):
     print(row["year"], row["co2_ppm"], row["raw_sha256"][:12])
 ```
 
-It prints `[]`, then one line per row. Run in a fresh folder after `setup.py`, the first line is
-`2022 417.06 943000a3ec89`.
+It prints `[]`, then one line per row. In this tutorial folder, the first line is
+`2022 417.06 b5e4e235da30` (in a fresh folder right after `setup.py`, the hash starts `943000a3ec89`).
 Each row carries `source_id`, `source_url`, `retrieved_at`, `vintage` and `raw_sha256`
 beside the source's own columns. [Python API](api.md) lists every public function.
 

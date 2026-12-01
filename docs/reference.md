@@ -9,7 +9,8 @@ redirect_from:
 
 This page lists the manifest keys, the commands, their [JSON reports](#json-reports) and the
 [HTML provenance report](#html-provenance-report). [Recipes](recipes.md) covers custom readers and
-other download tools, and [download limits and retries](fetching.md) the limits.
+other download tools, and [download limits and retries](fetching.md) covers retry rules, timeouts
+and fetch status words.
 
 ## sources.toml
 
@@ -121,9 +122,9 @@ release_formats = ["ro-crate", "croissant"]
 
 Without it, `release` writes neither; see [release a dataset](#release-a-dataset).
 
-### Build revision
+## Build revision
 
-To record the code that built a resource, pass `build_revision` to the Python
+`build_revision` is a Python API parameter, not a `sources.toml` key. To record the code that built a resource, pass `build_revision` to the Python
 `build`, `main` or `entry` function. The value appears in the resource's
 `sourceledger.build_revision` in `datapackage.json`. A build with `--only` keeps
 the other resources and their revisions. Dataset releases preserve this field.

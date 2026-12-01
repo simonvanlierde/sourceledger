@@ -190,7 +190,11 @@ def test_the_website_revision_example_matches_the_pipeline(project: Path) -> Non
     assert report_mod.validate(sources) == []
 
 
-def test_the_publisher_revision_tutorial_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_publisher_revision_tutorial_runs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """The tutorial creates its own input and manifest, then rebuilds after an edit."""
     guide = (ROOT / "docs" / "getting-started.md").read_text()
     monkeypatch.chdir(tmp_path)
@@ -216,6 +220,12 @@ def test_the_publisher_revision_tutorial_runs(tmp_path: Path, monkeypatch: pytes
         "datapackage.json",
     ]
     assert report_mod.verify(Path("release-v1")) == []
+    capsys.readouterr()
+    run_script = tmp_path / "run.py"
+    run_script.write_text(_block(guide, "## In Python", "python"))
+    runpy.run_path(str(run_script))
+    out_lines = capsys.readouterr().out.splitlines()
+    assert out_lines[:2] == ["[]", "2022 417.06 b5e4e235da30"]
 
 
 def _shell(script: str) -> list[int]:

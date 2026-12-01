@@ -25,7 +25,7 @@ stages:
 a first run:
   sourceledger init        write a starter sources.toml
   sourceledger fetch       download every source and log it
-  sourceledger build       write data/processed/ and data/processed/datapackage.json
+  sourceledger build       write outputs and data/processed/datapackage.json
   sourceledger validate    check the outputs against the log and the manifest
 
 exit codes:
