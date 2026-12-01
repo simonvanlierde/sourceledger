@@ -1,7 +1,7 @@
 usage: sourceledger build [-h] [--manifest PATH] [--only ID] [--dry-run]
                           [--json]
 
-Write data/processed/ and datapackage.json.
+Write data/processed/ and data/processed/datapackage.json.
 
 options:
   -h, --help       show this help message and exit

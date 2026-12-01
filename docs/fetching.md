@@ -3,9 +3,9 @@ parent: /reference.html
 title: Download limits and retries
 ---
 
-# How fetch behaves
+# Download limits and retries
 
-- It tries four times, waiting 5, 10 and 20 s between attempts, on 429, 500, 502, 503,
+- `fetch` tries four times, waiting 5, 10 and 20 s between attempts, on 429, 500, 502, 503,
   504, network errors and a body cut short. A `Retry-After` header, in seconds or as a
   date, raises the wait to at most 120 s. Any other error status, and a certificate that does
   not verify, fails at once.
@@ -20,11 +20,6 @@ title: Download limits and retries
   exits 3 with one `error:` line per failed source.
 - A second fetch in the same project, while one runs, exits at once (a lock on
   `data/raw/.lock`).
-- Each line it prints says `new` or `unchanged` against the last version in the log. It says
-  `fetched` when it restores a missing or unusable local copy of bytes already in the log.
-  This includes a first fetch after cloning a project that commits its fetch log. It says
-  `relogged` for the same bytes that came in another way, such as fetched after a `record` or
-  under a new `url` or `vintage`. After `new` or `relogged`, run `build`.
 - For a source with `archive = true`, the Internet Archive request times out after 120 s
   per connect and read. When it fails, fetch prints a warning, leaves `archive_url` empty,
   and still succeeds. Save Page Now answers once the snapshot is taken.
@@ -33,3 +28,14 @@ title: Download limits and retries
 
 [Use sourceledger safely](secure-use.md) covers the checks on redirects, compression and keys.
 [How it works](architecture.md#fetch) has the steps and the crash safety.
+
+## Fetch status words
+
+Each line `fetch` prints starts with a status word, set against the last version in the log:
+
+- `new`: the bytes differ from the last version logged. Run `build`.
+- `unchanged`: the bytes match the last version.
+- `fetched`: `fetch` restored a missing or unusable local copy of bytes already in the log. This
+  includes a first fetch after cloning a project that commits its fetch log.
+- `relogged`: the same bytes came in another way, such as fetched after a `record` or under a
+  new `url` or `vintage`. Run `build`.

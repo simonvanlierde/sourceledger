@@ -27,7 +27,7 @@ address. The [reference](reference.md#other-commands) lists every `record` optio
 
 [Pooch](https://www.fatiando.org/pooch/) downloads the file once and checks its SHA-256
 before returning the cached path. Set `sha256` in the source's manifest entry so Pooch
-and SourceLedger check the same pin. Replace `annual` with your source ID:
+and sourceledger check the same pin. Replace `annual` with your source ID:
 
 ```python
 from pathlib import Path
@@ -41,7 +41,7 @@ sourceledger.record(source, Path(path))
 ```
 
 A bad pin stops retrieval before `record` runs. Pooch returns a path without the
-download time or response headers. Leave `retrieved_at` unset so SourceLedger records
+download time or response headers. Leave `retrieved_at` unset so sourceledger records
 when it took in the file and leaves the download time empty. Running the recipe again
 with the same bytes adds no new fetch-log entry.
 
@@ -420,14 +420,14 @@ The manifest pins the SHA-256 of each PUDL file. The example reader uses PyArrow
 the [generator table's net generation values](https://docs.catalyst.coop/pudl/en/v2026.10.0/data_dictionaries/pudl_db.html#out-eia-yearly-generators)
 for 2023–2025, including values PUDL allocated to generators. It skips missing values
 and rounds each annual total to the nearest MWh. The 2025 sum goes from 4.369 to 4.412 billion MWh across the
-two releases. SourceLedger adds the source URL, release vintage, and raw checksum to
+two releases. sourceledger adds the source URL, release vintage, and raw checksum to
 every output row. The release folder contains the two derived CSV files,
 `datapackage.json`, and `SHA256SUMS`.
 
 The source tables are from Catalyst Cooperative's [PUDL data releases](https://docs.catalyst.coop/pudl/en/v2026.10.0/data_access.html)
 under CC-BY-4.0.
 
-From a directory with only the extracted release and SourceLedger installed, run:
+From a directory with only the extracted release and sourceledger installed, run:
 
 ```sh
 sourceledger verify release && sourceledger release --check release

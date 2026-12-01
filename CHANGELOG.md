@@ -10,6 +10,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Changed
 
+- `sourceledger build --help` and the main help now say `build` writes `data/processed/datapackage.json`, not a `datapackage.json` in the project root.
 - The documentation site footer now shows the author, the licence and links to GitHub and PyPI. The header lets you switch between system, light and dark themes.
 
 ## [0.7.0] - 2026-11-30

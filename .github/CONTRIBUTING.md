@@ -36,6 +36,26 @@ just check
 The citesync hook also requires a name, version, author, licence and DOI in both citation files;
 [citesync.toml](../citesync.toml) lists the required fields.
 
+## Build the documentation
+
+Zensical builds the Markdown in `docs/`, including search and the Python API reference.
+`just docs` builds it into `_docs/` in strict mode. `just docs-serve` previews it locally.
+Every push to `main` deploys it to GitHub Pages at
+the [documentation site](https://simonvanlierde.com/sourceledger/).
+
+## Update the social card
+
+[`docs/assets/og.png`](../docs/assets/og.png) is the 1200x630 card shown when the link is shared. It is rendered from
+[`docs/og-card.html`](../docs/og-card.html), which draws the chain of custody of the revision example: the 2023 value
+and the SHA-256 of the download, each before and after the publisher's change.
+Rendering a new card needs Node and pnpm for the Playwright screenshot command. Edit the HTML, then run:
+
+```sh
+just og-card
+```
+
+Zensical serves `docs/assets/`, and `docs-overrides/main.html` holds the tags.
+
 ## Coding standard
 
 - **Lint and format:** [ruff](https://docs.astral.sh/ruff/) with every rule on
