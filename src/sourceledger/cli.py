@@ -71,7 +71,7 @@ _STAGES = {
     "init": "write a starter sources.toml",
     "fetch": "download every implemented source and log it",
     "record": "take in a file another tool downloaded, and log it as fetch would",
-    "build": "write data/processed/ and datapackage.json",
+    "build": "write data/processed/ and data/processed/datapackage.json",
     "validate": "check the outputs against the log and the manifest",
     "status": "print one line per source: status, vintage, last fetch, licence",
     "attribution": "print a Markdown table of the sources and their terms",
@@ -102,7 +102,7 @@ _EPILOG = """\
 a first run:
   {prog} init        write a starter sources.toml
   {prog} fetch       download every source and log it
-  {prog} build       write data/processed/ and datapackage.json
+  {prog} build       write data/processed/ and data/processed/datapackage.json
   {prog} validate    check the outputs against the log and the manifest
 
 exit codes:

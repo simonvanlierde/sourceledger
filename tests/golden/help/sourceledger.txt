@@ -12,7 +12,7 @@ stages:
     fetch        download every implemented source and log it
     record       take in a file another tool downloaded, and log it as fetch
                  would
-    build        write data/processed/ and datapackage.json
+    build        write data/processed/ and data/processed/datapackage.json
     validate     check the outputs against the log and the manifest
     status       print one line per source: status, vintage, last fetch,
                  licence
@@ -25,7 +25,7 @@ stages:
 a first run:
   sourceledger init        write a starter sources.toml
   sourceledger fetch       download every source and log it
-  sourceledger build       write data/processed/ and datapackage.json
+  sourceledger build       write data/processed/ and data/processed/datapackage.json
   sourceledger validate    check the outputs against the log and the manifest
 
 exit codes:
