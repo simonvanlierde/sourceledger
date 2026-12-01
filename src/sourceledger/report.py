@@ -394,6 +394,9 @@ def _read_package(path: Path) -> dict[str, Any]:
     except json.JSONDecodeError as error:
         msg = f"{file.as_posix()} is not valid JSON: {error}"
         raise ValueError(msg) from error
+    except RecursionError as error:
+        msg = f"{file.as_posix()} is nested too deeply"
+        raise ValueError(msg) from error
     if not isinstance(package, dict) or not isinstance(package.get("resources"), list):
         msg = f"{file.as_posix()} has no list of resources"
         raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
@@ -414,7 +417,7 @@ def _by_resource(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any
     for resource in package["resources"]:
         name = resource.get("name") if isinstance(resource, dict) else None
         if not isinstance(name, str) or name in found:
-            msg = f"datapackage.json: resource name {name!r} is missing or repeated"
+            msg = f"{path.as_posix()}: resource name {name!r} is missing or repeated"
             raise ValueError(msg)
         stamp = resource.get("sourceledger")
         stamp = stamp if isinstance(stamp, dict) else {}
@@ -431,12 +434,15 @@ def _excluded(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any]]:
     """Each excluded input's `sha256` and `bytes` by id. Raise ValueError for invalid fields."""
     listed = package.get("excluded_inputs", {})
     if not isinstance(listed, dict):
-        msg = "datapackage.json: excluded_inputs must be an object"
+        msg = f"{path.as_posix()}: excluded_inputs must be an object"
         raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
     found = {}
     for sid, fingerprint in listed.items():
-        fields = fingerprint if isinstance(fingerprint, dict) else {}
         label = f"{path.as_posix()}: excluded input {sid!r}"
+        if not isinstance(fingerprint, dict):
+            msg = f"{label} must be an object"
+            raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+        fields = fingerprint
         size = fields.get("bytes")
         if size is not None and (type(size) is not int or size < 0):
             msg = f"{label}: bytes must be a non-negative integer or null"
@@ -497,7 +503,8 @@ def comparison_lines(result: dict[str, list[dict[str, Any]]]) -> list[str]:
     if excluded:
         counts = {s: sum(e["status"] == s for e in excluded) for s in (_UNCHANGED, _CHANGED, "added", "removed")}
         said = ", ".join(f"{n:,} {s}" for s, n in counts.items() if n)
-        lines.append(f"{len(excluded):,} excluded inputs: {said}")
+        noun = "excluded input" if len(excluded) == 1 else "excluded inputs"
+        lines.append(f"{len(excluded):,} {noun}: {said}")
         lines.extend(f"  {_entry_line(e, 'id')}" for e in excluded if e["status"] != _UNCHANGED)
     return lines
 

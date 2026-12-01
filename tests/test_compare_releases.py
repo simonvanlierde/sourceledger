@@ -1,6 +1,7 @@
 """`revisions OLD NEW`: two releases compared by their datapackage.json, and nothing else."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ from support import REPORT_SCHEMA, _report
 
 import sourceledger
 from sourceledger.cli import main
-from sourceledger.report import compare_releases
+from sourceledger.report import compare_releases, comparison_lines
 
 A, B = "a" * 64, "b" * 64
 
@@ -114,15 +115,39 @@ def test_a_folder_and_its_datapackage_json_are_the_same_release(tmp_path: Path) 
 def test_the_messages_name_the_file_and_the_fault(tmp_path: Path) -> None:
     good = _release(tmp_path / "good", [_resource("t")])
     bad = _release(tmp_path / "bad", [], [])
-    with pytest.raises(ValueError, match=r"^datapackage\.json: excluded_inputs must be an object$"):
+    with pytest.raises(ValueError, match=rf"^{re.escape(bad.as_posix())}: excluded_inputs must be an object$"):
+        compare_releases(good, bad)
+    repeated = _release(tmp_path / "repeated", [_resource("t"), _resource("t")])
+    with pytest.raises(
+        ValueError, match=rf"^{re.escape(repeated.as_posix())}: resource name 't' is missing or repeated$"
+    ):
+        compare_releases(good, repeated)
+
+
+@pytest.mark.parametrize("fingerprint", [None, "not an object", []])
+def test_an_excluded_input_that_is_not_an_object_is_refused(fingerprint: object, tmp_path: Path) -> None:
+    good = _release(tmp_path / "good", [], {"p": _fingerprint()})
+    bad = _release(tmp_path / "bad", [], {"p": fingerprint})
+    with pytest.raises(ValueError, match=rf"^{re.escape(bad.as_posix())}: excluded input 'p' must be an object$"):
         compare_releases(good, bad)
 
 
-def test_an_excluded_input_without_a_fingerprint_object_differs_from_one_with(tmp_path: Path) -> None:
-    old = _release(tmp_path / "old", [], {"p": "not an object"})
-    new = _release(tmp_path / "new", [], {"p": _fingerprint()})
-    (entry,) = compare_releases(old, new)["excluded_inputs"]
-    assert entry["changes"] == {"sha256": {"old": None, "new": A}, "bytes": {"old": None, "new": 10}}
+def test_a_package_nested_too_deeply_is_a_value_error(tmp_path: Path) -> None:
+    good = _release(tmp_path / "good", [_resource("t")])
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "datapackage.json").write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"datapackage\.json is nested too deeply$"):
+        compare_releases(good, bad)
+
+
+def test_one_excluded_input_is_counted_in_the_singular(tmp_path: Path) -> None:
+    old = _release(tmp_path / "old", [], {"p": _fingerprint()})
+    new = _release(tmp_path / "new", [], {"p": _fingerprint(B)})
+    assert comparison_lines(compare_releases(old, new))[-2:] == [
+        "1 excluded input: 1 changed",
+        f"  changed p: sha256 {A[:12]} -> {B[:12]}",
+    ]
 
 
 @pytest.mark.parametrize(("before", "shown"), [(None, "none"), ("sha256:2026", "sha256:2026")])
