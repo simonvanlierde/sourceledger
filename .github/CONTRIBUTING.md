@@ -32,7 +32,10 @@ prek install
 just check
 ```
 
-`just check` runs the checks CI runs. `just py-fmt` fixes lint and formatting issues.
+`just check` runs local Python and documentation checks. `just py-fmt` fixes lint and
+formatting issues. CI also runs the Linux Python 3.12–3.15 matrix and a Windows 3.14
+smoke test. The `platforms` workflow runs the Python 3.15 tests on macOS and Windows
+weekly and on pull requests that change that workflow.
 The citesync hook also requires a name, version, author, licence and DOI in both citation files;
 [citesync.toml](../citesync.toml) lists the required fields.
 
