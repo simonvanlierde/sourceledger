@@ -34,6 +34,7 @@ Each `[[source]]` table takes these keys:
 | `max_bytes` | no | The largest download `fetch` accepts. 200 MiB unless set. A gzipped file or Excel workbook that unpacks past it is refused. |
 | `timeout_s` | no | A positive finite number of seconds for one source's download, retries and waits included. 300 unless set. |
 | `format` | no | `"file"` copies bytes unchanged. Table formats are `"csv"`, `"json"` and `"xlsx"`; see the details below. |
+| `table_fields` | no | [Columns for a copied CSV or Parquet table](#columns-for-copied-tables). |
 | `sheet` | no | The Excel sheet to read. The first unless set. A cell right of the last header cell is refused, and a missing cell in a row reads as `""`. |
 | `headers` | no | Extra request headers, such as an API key, each value naming an environment variable: `{ Authorization = "env:EIA_TOKEN" }`. A literal value is refused, and so is a `url` that is not https. The record keeps the header names, not the values. A redirect to another scheme, host or port drops them. |
 | `archive` | no | `true` to ask the Internet Archive's [Save Page Now](https://web.archive.org/save) to snapshot the URL after each fetch that brings new bytes. The record keeps the snapshot's address as `archive_url`. Only for http and https URLs, and not for a source that needs `headers`: the archive's request sends none. `record` asks for no snapshot. It keeps the one logged for the same bytes, and otherwise leaves `archive_url` empty. |
@@ -56,7 +57,32 @@ one shown:
 #:schema https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.8.0/src/sourceledger/sources.schema.json
 ```
 
-The schema accepts exactly what sourceledger accepts. A test keeps the two in step.
+The editor schema checks the shape of the manifest. Some checks, such as duplicate column names,
+run when sourceledger loads it.
+
+### Columns for copied tables
+
+For a source with `format = "file"` and a URL ending in `.csv` or `.parquet`, set
+`table_fields` inside its `[[source]]` table:
+
+```toml
+format = "file"
+table_fields = [
+  { name = "year", type = "integer" },
+  { name = "duck_count", type = "integer", description = "Ducks counted in the annual survey." },
+]
+```
+
+List every column in file order. Each needs a unique `name` and a
+[Table Schema type](https://datapackage.org/standard/table-schema/#field-types).
+`description` is optional. Build copies the file unchanged and writes the declared fields,
+format and media type to its resource in `datapackage.json`. It doesn't read the columns or
+check their values against the declaration, and doesn't need the Parquet extra.
+Without `table_fields`, the file is listed without a schema.
+
+After editing the fields, rebuild before running `validate` or packaging a release.
+The release keeps the schema in its data package, and `release --check` checks that descriptor
+against `SHA256SUMS`.
 
 ### Top-level keys
 
@@ -352,7 +378,8 @@ new or empty. The folder holds:
   `release_formats` asks for them; otherwise each is reported as skipped. The RO-Crate lists
   each shipped file with its SHA-256, and every source with its URL, licence, terms and
   download time, an excluded one marked as such. The Croissant lists each file with the same
-  SHA-256, and the columns of each table.
+  SHA-256, and the columns of each table that sourceledger writes from parsed rows. Fields
+  declared for copied tables go in `datapackage.json` only.
 - `SHA256SUMS`: every other file, written last, in the format of `sha256sum -b`, so
   `sha256sum -c SHA256SUMS` checks the folder without sourceledger.
 

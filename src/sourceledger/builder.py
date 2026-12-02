@@ -35,6 +35,7 @@ from sourceledger.ledger import (
 from sourceledger.manifest import (
     _MAX_BYTES,
     FILE_FORMAT,
+    FILE_TABLE_MEDIA_TYPES,
     Source,
     _check_name,
     _check_output_format,
@@ -77,7 +78,7 @@ def parse_source(source: Source, payload: bytes) -> tuple[list[str], list[dict[s
 
     The format is the source's `format` key, or else the URL's extension: `.json` is JSON,
     `.xlsx` is Excel, anything else is CSV (gzipped or not). Raises ValueError for
-    `format = "file"`, which has no table; `build` copies these files without a parser.
+    `format = "file"`, which `build` copies without a parser.
     """
     if _format(source) == FILE_FORMAT:
         msg = f"{source['id']}: format file has no table to parse"
@@ -340,7 +341,8 @@ def build(
     """Write implemented sources to `processed`: unchanged files, or tables stamped with their fetch records.
 
     `format = "file"` copies the original bytes to `processed/<raw_name>`, without parsing.
-    For tables, `parse` reads each raw file; the default reads CSV, JSON and Excel by format.
+    A copied table can declare its columns with `table_fields`. For other tables, `parse` reads
+    each raw file; the default reads CSV, JSON and Excel by format.
     `output_format` selects CSV (the default) or Parquet with zstd compression and an explicit
     string schema. Parquet needs the parquet extra and writes batches of at most 10,000 rows.
     Then writes `processed/datapackage.json`, a Frictionless Data Package (v2) describing every
@@ -570,7 +572,7 @@ def _package_name() -> str:
 def _resource(
     source: Source, record: FetchRecord, fields: list[str], out: Path, *, build_revision: str | None = None
 ) -> dict[str, Any]:
-    """One output as a Data Package resource: a file, or a table whose columns hold text."""
+    """One output as a Data Package resource, with declared or generated fields for tables."""
     resource: dict[str, Any] = {
         "name": source["id"],
         "type": "table",
@@ -584,8 +586,13 @@ def _resource(
         "sources": [{"title": str(source.get("name", source["id"])), "path": record.url}],
     }
     if source.get("format") == FILE_FORMAT:
-        for key in ("type", "format", "mediatype", "encoding", "schema"):
-            del resource[key]
+        del resource["encoding"]
+        if (declared := source.get("table_fields")) is not None:
+            fmt = out.suffix[1:].lower()
+            resource.update(format=fmt, mediatype=FILE_TABLE_MEDIA_TYPES[fmt], schema={"fields": declared})
+        else:
+            for key in ("type", "format", "mediatype", "schema"):
+                del resource[key]
     elif out.suffix == _PARQUET_SUFFIX:
         resource.update(format="parquet", mediatype="application/vnd.apache.parquet")
         del resource["encoding"]

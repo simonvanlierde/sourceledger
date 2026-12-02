@@ -347,7 +347,9 @@ def _write(
         records = {**inputs, **{s["id"]: current_record(s, raw) for s in implemented(sources) if s["id"] not in inputs}}
         (folder / _ROCRATE).write_bytes(json_bytes(_ro_crate(described, package, shipped, excluded, records)))
     if _FORMAT_CROISSANT in formats:
-        (folder / _CROISSANT).write_bytes(json_bytes(_croissant(described, package)))
+        # Croissant's record sets describe the string columns sourceledger writes.
+        parsed = {s["id"] for s in shipped if s.get("format") != FILE_FORMAT}
+        (folder / _CROISSANT).write_bytes(json_bytes(_croissant(described, package, parsed)))
     _write_sums(folder, package["resources"])
 
 
@@ -806,8 +808,8 @@ _CROISSANT_CONTEXT = {
 _CROISSANT_TYPES = {"application/vnd.apache.parquet": "application/x-parquet"}
 
 
-def _croissant(described: dict[str, Any], package: dict[str, Any]) -> dict[str, Any]:
-    """A Croissant 1.1 description built from the package: a FileObject per output, a RecordSet per table."""
+def _croissant(described: dict[str, Any], package: dict[str, Any], parsed: set[str]) -> dict[str, Any]:
+    """A Croissant 1.1 description: a FileObject per output, a RecordSet per parsed table."""
     document: dict[str, Any] = {
         "@context": _CROISSANT_CONTEXT,
         "@type": "sc:Dataset",
@@ -847,6 +849,6 @@ def _croissant(described: dict[str, Any], package: dict[str, Any]) -> dict[str, 
             ],
         }
         for r in resources
-        if r.get("schema")
+        if r["name"] in parsed and r.get("schema")
     ]
     return document

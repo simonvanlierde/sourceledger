@@ -40,6 +40,27 @@ _records = st.builds(
 )
 
 
+@settings(deadline=None)
+@given(
+    st.dictionaries(st.text("abc_山", min_size=1, max_size=8), st.text("abc 山ê", max_size=20), min_size=1, max_size=6)
+)
+def test_declared_table_fields_keep_their_order_and_text(columns: dict[str, str]) -> None:
+    fields = [{"name": name, "type": "string", "description": desc} for name, desc in columns.items()]
+    declaration = ", ".join(
+        "{ " + ", ".join(f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in field.items()) + " }"
+        for field in fields
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "sources.toml"
+        path.write_text(
+            '[[source]]\nid = "survey"\nstatus = "implemented"\nformat = "file"\n'
+            'url = "https://example.org/survey.Parquet?download=1"\n'
+            f"table_fields = [{declaration}]\n",
+            encoding="utf-8",
+        )
+        assert manifest_mod.load_manifest(path)[0]["table_fields"] == fields
+
+
 def _last_by_id(written: list[ledger.FetchRecord]) -> dict[str, dict[str, object]]:
     return {record.source_id: ledger.log_fields(record) for record in written}
 

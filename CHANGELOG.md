@@ -8,6 +8,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Added
+
+- Declare [columns for copied CSV and Parquet tables](docs/reference.md#columns-for-copied-tables) with `table_fields` in `sources.toml`. Build and release include the resulting Table Schema in `datapackage.json` without changing the table bytes.
+
 ### Changed
 
 - Aligned the documentation site, favicon, logo, and social card with the shared University Press / Monograph visual family (warm rag paper `#f4f1ea`, 2px ink-ruled header, Prussian blue `#1e3f78` accent, Newsreader + IBM Plex Sans/Mono, and ledger mark).

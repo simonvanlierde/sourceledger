@@ -110,9 +110,8 @@ time of the build.
 
 For `format = "file"`, build copies the checked raw file into `data/processed/`,
 without calling a reader. Its package resource has its size and hash, and the same
-source, licence and fetch metadata. It omits `type` to describe a generic file,
-as the [Data Resource standard](https://datapackage.org/standard/data-resource/#type) defines.
-It has no table schema.
+source, licence and fetch metadata. It is a generic file unless
+[`table_fields`](reference.md#columns-for-copied-tables) declares a table schema.
 
 ## validate
 

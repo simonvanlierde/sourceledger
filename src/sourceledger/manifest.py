@@ -52,6 +52,27 @@ UNIMPLEMENTED = "unimplemented"
 
 FILE_FORMAT = "file"
 
+FILE_TABLE_MEDIA_TYPES = {"csv": "text/csv", "parquet": "application/vnd.apache.parquet"}
+
+# The field types in Table Schema v2.
+_TABLE_FIELD_TYPES = (
+    "any",
+    "array",
+    "boolean",
+    "date",
+    "datetime",
+    "duration",
+    "geojson",
+    "geopoint",
+    "integer",
+    "number",
+    "object",
+    "string",
+    "time",
+    "year",
+    "yearmonth",
+)
+
 
 # One source's download budget includes attempts and waits. DNS lookup and HTTP header
 # parsing can exceed it.
@@ -137,6 +158,7 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
         _check_pin(source)
         _check_vintage(source)
         _check_format(source)
+        _check_table_fields(source)
         _check_headers(source)
     return sources
 
@@ -302,6 +324,38 @@ def _check_format(source: Source) -> None:
     if (fmt := source.get("format")) is not None and fmt not in (*_FORMATS, FILE_FORMAT):
         msg = f"{source['id']}: format in sources.toml must be one of {sorted([*_FORMATS, FILE_FORMAT])}, not {fmt!r}"
         raise ValueError(msg)
+
+
+def _check_table_fields(source: Source) -> None:
+    if (fields := source.get("table_fields")) is None:
+        return
+    sid = source["id"]
+    url = source.get("url")
+    if source.get("format") != FILE_FORMAT or (
+        isinstance(url, str) and PurePosixPath(urlsplit(url).path).suffix[1:].lower() not in FILE_TABLE_MEDIA_TYPES
+    ):
+        msg = f'{sid}: table_fields in sources.toml needs format = "file" and a .csv or .parquet URL'
+        raise ValueError(msg)
+    if not isinstance(fields, list) or not fields:
+        msg = f"{sid}: table_fields in sources.toml must be a nonempty array of fields"
+        raise ValueError(msg)
+    seen: set[str] = set()
+    for field in fields:
+        if not (
+            isinstance(field, dict)
+            and not field.keys() - {"name", "type", "description"}
+            and isinstance(field.get("name"), str)
+            and field["name"]
+            and field.get("type") in _TABLE_FIELD_TYPES
+            and isinstance(field.get("description", ""), str)
+        ):
+            msg = f"{sid}: each table_fields entry needs a name, a Table Schema type and optional text description"
+            raise ValueError(msg)
+        name = field["name"]
+        if name in seen:
+            msg = f"{sid}: table_fields repeats column {name!r}"
+            raise ValueError(msg)
+        seen.add(name)
 
 
 def _check_headers(source: Source) -> None:

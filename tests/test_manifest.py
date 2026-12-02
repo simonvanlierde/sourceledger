@@ -384,6 +384,60 @@ _GOOD = f'[[source]]\nid = "a"\nstatus = "implemented"\nurl = "https://example.o
 
 
 @pytest.mark.parametrize(
+    ("declaration", "accepted"),
+    [
+        ('format = "file"\ntable_fields = [{name = "x", type = "integer"}]', True),
+        ('table_fields = [{name = "x", type = "integer"}]', False),
+        ('format = "csv"\ntable_fields = [{name = "x", type = "integer"}]', False),
+        ('format = "file"\ntable_fields = "x"', False),
+        ('format = "file"\ntable_fields = []', False),
+        ('format = "file"\ntable_fields = ["x"]', False),
+        ('format = "file"\ntable_fields = [{name = "x", type = "integer", label = "Count"}]', False),
+        ('format = "file"\ntable_fields = [{type = "integer"}]', False),
+        ('format = "file"\ntable_fields = [{name = 1, type = "integer"}]', False),
+        ('format = "file"\ntable_fields = [{name = "", type = "integer"}]', False),
+        ('format = "file"\ntable_fields = [{name = "x"}]', False),
+        ('format = "file"\ntable_fields = [{name = "x", type = "int64"}]', False),
+        ('format = "file"\ntable_fields = [{name = "x", type = "integer", description = 1}]', False),
+    ],
+)
+def test_table_fields_shape(tmp_path: Path, declaration: str, *, accepted: bool) -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    text = _GOOD + declaration
+    assert jsonschema.Draft202012Validator(SCHEMA).is_valid(tomllib.loads(text)) == accepted
+    path = tmp_path / "sources.toml"
+    path.write_text(text, encoding="utf-8")
+    if accepted:
+        assert manifest_mod.load_manifest(path)[0]["table_fields"] == [{"name": "x", "type": "integer"}]
+    else:
+        with pytest.raises(ValueError, match=r"a: .*table_fields"):
+            manifest_mod.load_manifest(path)
+
+
+@pytest.mark.parametrize(
+    ("url", "fields", "error"),
+    [
+        ("https://example.org/a.bin?name=a.csv", '{name = "x", type = "integer"}', r"needs format"),
+        (
+            "https://example.org/a.csv",
+            '{name = "x", type = "integer"}, {name = "x", type = "number"}',
+            "repeats column 'x'",
+        ),
+    ],
+)
+def test_table_fields_needs_a_supported_file_and_unique_names(
+    tmp_path: Path, url: str, fields: str, error: str
+) -> None:
+    path = tmp_path / "sources.toml"
+    path.write_text(
+        _GOOD.replace("https://example.org/a.csv", url) + f'format = "file"\ntable_fields = [{fields}]',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=f"a: table_fields .*{error}"):
+        manifest_mod.load_manifest(path)
+
+
+@pytest.mark.parametrize(
     "text",
     [
         _GOOD,
