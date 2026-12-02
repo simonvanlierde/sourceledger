@@ -161,7 +161,9 @@ The maintainer first sets `version` and `date-released` in `CITATION.cff`, runs
 `uv version X.Y.Z` for `pyproject.toml` and `uv.lock`, `just citation` for `codemeta.json`, and
 puts the new tag in the `#:schema` line and the `report.schema.json` link of `docs/reference.md`,
 and the new version in the `sourceledger==` pin of `docs/examples/pudl-revisions/generation.py`.
-Then `just release X.Y.Z` cuts the changelog, and a second run tags the merged release commit. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
+Then `just release X.Y.Z` cuts the changelog. Review the release, run `just review-stamp`,
+and merge both commits. Update your checkout of `main`, then run `just release X.Y.Z`
+again to sign and push the tag. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
 
 Before a release, list the entry points that take size-capped or user-sized input, or run hot,
 and check each has a benchmark case. Add the missing ones.

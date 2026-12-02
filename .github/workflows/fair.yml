@@ -34,7 +34,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: echo "private=$(gh api "repos/$REPO" --jq .private)" >>"$GITHUB_OUTPUT"
+        run: |
+          private=$(gh api "repos/$REPO" --jq .private)
+          echo "private=$private" >>"$GITHUB_OUTPUT"
       - if: steps.repo.outputs.private == 'false'
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

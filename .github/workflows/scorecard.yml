@@ -33,7 +33,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: echo "private=$(gh api "repos/$REPO" --jq .private)" >>"$GITHUB_OUTPUT"
+        run: |
+          private=$(gh api "repos/$REPO" --jq .private)
+          echo "private=$private" >>"$GITHUB_OUTPUT"
 
   analysis:
     needs: visibility
