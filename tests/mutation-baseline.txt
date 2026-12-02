@@ -25,7 +25,7 @@ sourceledger.builder.x__write_cells__mutmut_56  newline=None translates "\n" to 
 sourceledger.builder.x__write_cells__mutmut_58  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
 sourceledger.builder.x__write_cells__mutmut_59  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
 sourceledger.builder.x__write_cells__mutmut_61  codec names are case-insensitive: "UTF-8" is utf-8
-sourceledger.builder.x_build_sources__mutmut_16  earlier is read only when `only` is set
+sourceledger.builder.x_build_sources__mutmut_19  reading the old descriptor cannot change the resources in a full build
 sourceledger.builder.x_json_bytes__mutmut_4  None is falsy, as False is
 sourceledger.builder.x_parse_csv__mutmut_18  StringIO's default newline translates nothing either
 sourceledger.builder.x_parse_csv__mutmut_23  _checked_rows already refuses every row whose length differs from the header, so zip never sees unequal lengths
