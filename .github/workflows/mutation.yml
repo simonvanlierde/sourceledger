@@ -1,17 +1,23 @@
 name: mutation
 
-# The full run is weekly and before a release, with the same `just <stack>-mutation`
-# recipes you run by hand; it takes over an hour. Run it from the Actions tab with "Run
-# workflow" after you change the tests. It fails on a surviving mutant that is not in
-# tests/mutation-baseline.txt, and on a listed one that no longer survives.
-# A ready pull request that changes src/ gets the diff run: only the functions it changed,
-# in minutes. That check is advisory: it shows new survivors but is not a required check.
+# The full run is weekly and before a release, with the same `just <stack>-mutation` recipes you run by hand; it
+# takes minutes to hours. Run it from the Actions tab with "Run workflow" after you change
+# the tests. A ready pull request that changes mutated source also gets the `<stack>-diff`
+# jobs: the same tool on only the code it changed, in minutes. Those checks are advisory:
+# they show new survivors in review but are not required checks, and they miss survivors
+# in code the pull request left alone, so the weekly run stays the gate.
+# The Python job fails on a surviving mutant that is not in tests/mutation-baseline.txt,
+# and on a listed one that no longer survives.
 # A failed scheduled run opens one issue (or comments on the open one). GitHub pauses
 # schedules after 60 days without repository activity: re-enable from the Actions tab.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["src/**", "just/mutation_diff.py", "just/python.just", "tests/mutation-baseline.txt"]
+    paths:
+      - "src/**"
+      - "tests/mutation-baseline.txt"
+      - "just/mutation_diff.py"
+      - "just/python.just"
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -43,7 +49,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          save-cache: false
+          # A pull request restores main's cache and saves none.
+          save-cache: ${{ github.event_name != 'pull_request' }}
           version: "0.13.9"
 
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
@@ -55,7 +62,6 @@ jobs:
       - run: just py-mutation-diff "origin/$BASE_REF"
         env:
           BASE_REF: ${{ github.base_ref }}
-
   python:
     name: "mutation: python"
     if: github.event_name != 'pull_request'

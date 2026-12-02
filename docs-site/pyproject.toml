@@ -10,5 +10,6 @@ docs = [
 ]
 
 [tool.uv]
+required-version = ">=0.13.6"
 package = false
 exclude-newer = "1 week"

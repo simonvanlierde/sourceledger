@@ -1,12 +1,18 @@
 """List the license of each dependency that ships and fail on one MIT cannot take.
 
 `just py-check` and CI run it in an environment that holds only what ships: the locked
-dependencies with every extra and workspace member, no dependency groups. With arguments it checks those SPDX
-expressions instead: `python scripts/check_licenses.py 'MIT OR GPL-2.0-only'`.
+dependencies with every extra and workspace member, no dependency groups. For each of Linux,
+macOS and Windows that it does not run on, uv installs the same selection into a throwaway
+environment, so a dependency that only one platform installs is checked too. With arguments
+it checks those SPDX expressions instead: `python scripts/check_licenses.py 'MIT OR GPL-2.0-only'`.
 """
 
+import os
 import re
+import subprocess
 import sys
+import sysconfig
+import tempfile
 import tomllib
 from importlib import metadata
 from pathlib import Path
@@ -40,8 +46,10 @@ ALLOWED = frozenset(
     )
 )
 
-# Releases whose metadata names no license. Check the release's license file before adding a version.
-KNOWN = {("mlcroissant", "1.1.1"): "Apache-2.0"}
+# Packages whose metadata names no license this check can read, by normalized
+# `name==version`, so a new release is checked again. Read the package's license file, then
+# record its SPDX expression here.
+KNOWN = {"mlcroissant==1.1.1": "Apache-2.0"}
 
 # What a package without a License-Expression field says instead, in its classifiers or
 # its License field. Names that fit several licenses map to the strictest that is common.
@@ -77,6 +85,9 @@ LEGACY = {
 }
 
 OPERATORS = frozenset({"AND", "OR", "WITH", "(", ")"})
+
+# sys.platform to uv's --python-platform, for the platforms the check covers.
+PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
 
 
 def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser, kept whole
@@ -148,7 +159,7 @@ def license_of(dist: metadata.Distribution) -> str:
     # so text further down cannot hide another license; other text is shown cut, and refused.
     license_text = (meta.get("License") or "").strip()
     if not license_text:
-        return KNOWN.get((canonical(dist.name), dist.version), "UNKNOWN")
+        return KNOWN.get(f"{canonical(dist.name)}=={dist.version}", "UNKNOWN")
     first, _, more = license_text.partition("\n")
     first = first.strip()
     return LEGACY.get(first) or (f"{first} ..." if more.strip() else first)
@@ -171,25 +182,52 @@ def own() -> set[str]:
     return {canonical(name) for name in names}
 
 
+def shipped() -> set[tuple[str, str]]:
+    """The distinct license expressions for each `name==version` across platforms.
+
+    This environment gives the platform it runs on. uv installs the same locked selection for
+    each other platform into a throwaway environment, with this interpreter so that
+    python_version markers match. A failed install (no uv, offline, an sdist that does not
+    build) raises: a platform it could not install is never passed unchecked.
+    """
+    # NOTE: Resolves only this interpreter's Python version, run the check per version when
+    # a dependency that only another supported Python installs matters.
+    skip = own()
+    licenses: set[tuple[str, str]] = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = [sys.path]
+        for platform in sorted(set(PLATFORMS.values()) - {PLATFORMS.get(sys.platform)}):
+            env = str(Path(tmp, platform))
+            # uv run sets UV to its own binary.
+            uv = [os.environ.get("UV", "uv"), "sync", "--quiet", "--locked", "--no-default-groups"]
+            uv += ["--all-extras", "--all-packages", "--no-install-workspace", "--python", sys.executable]
+            uv += ["--python-platform", platform]
+            subprocess.run(uv, check=True, env=os.environ | {"UV_PROJECT_ENVIRONMENT": env})  # noqa: S603 fixed arguments
+            # uv lays the environment out for this interpreter, whatever the target platform.
+            paths.append([sysconfig.get_path("purelib", "venv", vars={"base": env, "platbase": env})])
+        for path in paths:
+            # Wheels for the same version can declare different licenses.
+            licenses |= {
+                (f"{d.name}=={d.version}", license_of(d))
+                for d in metadata.distributions(path=path)
+                if canonical(d.name) not in skip
+            }
+    return licenses
+
+
 def main() -> int:
-    """Print one line per dependency, and return 1 when a license is not allowed."""
-    # shortcut: sees only what this platform installs, resolve per platform when a
-    # dependency that only Windows or macOS installs matters.
-    skip = set() if sys.argv[1:] else own()
-    licenses = {expression: expression for expression in sys.argv[1:]} or {
-        f"{dist.name}=={dist.version}": license_of(dist)
-        for dist in metadata.distributions()
-        if canonical(dist.name) not in skip
-    }
+    """Print one line per distinct license and return 1 when one is not allowed."""
+    licenses = {(expression, expression) for expression in sys.argv[1:]} or shipped()
     refused = 0
-    for name, expression in sorted(licenses.items()):
+    for name, expression in sorted(licenses):
         ok = allowed(expression)
         refused += not ok
         print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}", flush=True)
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " MIT can take it; for a release whose metadata names no license, record its version under KNOWN.",
+            " MIT can take it; for a package whose metadata names no license, record it under KNOWN"
+            " as name==version.",
             file=sys.stderr,
         )
     return int(refused > 0)

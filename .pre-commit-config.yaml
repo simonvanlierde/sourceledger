@@ -3,8 +3,13 @@
 # The README says how to install prek. Revs are commit SHAs, since tags are
 # mutable; the dependency bot moves each SHA and its `# frozen:` tag together.
 
-# `prek install` sets up each of these: the commit message is checked as you commit.
-default_install_hook_types: [pre-commit, commit-msg]
+# `prek install` sets up each of these: the commit message is checked as you commit, and
+# hooks marked `stages: [pre-push]`, the slow ones, run before each push.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# A hook with no `stages`, here or in its upstream manifest, runs at commit only, not
+# again at the commit-msg and pre-push stages. The whitespace and end-of-file fixers'
+# manifests list pre-push, so they run on a push too.
+default_stages: [pre-commit]
 
 # data/ and tests/fixtures/ hold inputs and test cases: the whitespace, end-of-file
 # and notebook hooks must not rewrite them. Excluded per hook, so the secret scan

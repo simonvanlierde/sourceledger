@@ -1,5 +1,8 @@
 # One ignore file for every stack in this repo.
 
+# Agent instructions are part of the repo, even where a global git ignore lists AGENTS.md.
+!AGENTS.md
+
 # OS / editor
 .DS_Store
 .idea/

@@ -8,7 +8,7 @@ import? 'just/python.just'
 default:
     @just --list
 
-# The stack checks CI runs. `just hooks` runs the git hooks, which CI also runs.
+# Run local stack checks. GitHub Actions also runs jobs that are not part of this recipe.
 check:
     @just py-check
     @just docs
@@ -19,11 +19,13 @@ fmt:
     @just py-fmt
 
 # The checks workflow skips the hooks in its SKIP list, which the stack workflows run
-# instead. Here they all run, so this can fail where the checks workflow passes.
+# instead. Here those run too, so this can fail where the checks workflow passes. The
+# hooks marked `stages: [pre-push]` run before a push instead, and in the stack's check recipe.
 
-# Run every git hook over the whole repo, not just staged files.
+# Run commit-stage hooks over the whole repo. Some hooks rewrite files.
 hooks:
     prek run -a
+
 # Render docs/og-card.html to the 1200x630 social card image, in each place the page serves it from.
 # Needs Chromium. Check the card at 300 px wide and cropped to the centre square.
 og-card:
@@ -47,6 +49,12 @@ docs:
 # Serve docs/ at http://localhost:8000, rebuilt on each save.
 docs-serve:
     uv run --project docs-site --python 3.14 --locked --only-group docs zensical serve
+
+# Zensical links pages to their assets with relative paths, so the check needs no base path.
+
+# Fail when a page in _docs/ is over its first-visit weight budget, set in .github/scripts/page-weight.mjs. Run after `just docs`.
+docs-page-weight:
+    node .github/scripts/page-weight.mjs _docs
 
 # The writer exits 1 whenever it changes a file, so the check that follows decides
 # the result.
@@ -76,7 +84,7 @@ release version:
         exit 0
     fi
     if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
-        echo "Merge the release commit to main, then run: just release $version"
+        echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -93,7 +101,13 @@ release version:
     cp "$tmp" CHANGELOG.md
     git add CHANGELOG.md
     git commit -s -m "chore: release $version" -- CHANGELOG.md
-    echo "Merge this commit to main, then run: just release $version"
+    echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
+
+# Record that the release review covered every file in HEAD. Run it after the last review pass is clean and merge it: the tag step refuses a main that changed since.
+review-stamp:
+    .github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
 
 # Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass and one approval) and the v* tags. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup and Dependabot alerts. Set up release environments with required review. Safe to rerun.
 repo-settings:

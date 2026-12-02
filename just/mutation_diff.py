@@ -19,26 +19,30 @@ from pathlib import Path
 
 from mutmut.mutation.file_mutation import mutate_file_contents
 
-HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
 
-def changed_lines(path: str, base: str, *, untracked: bool) -> set[int]:
-    """Line numbers in the new file that the diff adds or touches; all of them when untracked."""
+def changed_lines(path: str, base: str, *, untracked: bool) -> tuple[set[int], set[int]]:
+    """New lines for additions and replacements, and old lines for pure deletions."""
     if untracked:
-        return set(range(1, len(Path(path).read_text(encoding="utf-8").splitlines()) + 1))
+        return set(range(1, len(Path(path).read_text(encoding="utf-8").splitlines()) + 1)), set()
     diff = subprocess.run(
         ["git", "diff", "-U0", "--relative", base, "--", path],
         check=True,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     ).stdout
-    lines: set[int] = set()
-    for start, count in HUNK.findall(diff):
-        # A pure deletion has count 0 and sits after line `start`: mark both neighbours, so
-        # deleting a decorator selects the function below it.
-        first, size = int(start), int(count or 1)
-        lines.update(range(first, first + size) if size else (first, first + 1))
-    return lines
+    added: set[int] = set()
+    deleted: set[int] = set()
+    for old_start, old_count, new_start, new_count in HUNK.findall(diff):
+        size = int(new_count or 1)
+        if size == 0:
+            first = int(old_start)
+            deleted.update(range(first, first + int(old_count or 1)))
+        else:
+            first = int(new_start)
+            added.update(range(first, first + size))
+    return added, deleted
 
 
 def functions(tree: ast.Module) -> list[tuple[range, str]]:
@@ -63,18 +67,22 @@ def main(base: str) -> None:
     only = config.get("only_mutate")
     skip = config.get("do_not_mutate", [])
     names = subprocess.run(
-        ["git", "diff", "--relative", "--name-only", base, "--", "*.py"],
+        ["git", "diff", "-z", "--relative", "--name-only", base, "--", "*.py"],
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout.split()
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.split("\0")
     untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard", "--", "*.py"],
+        ["git", "ls-files", "-z", "--others", "--exclude-standard", "--", "*.py"],
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout.split()
-    for name in [*names, *untracked]:
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.split("\0")
+    # -z: git quotes a non-ASCII path otherwise, which then names no file. A name that is
+    # not UTF-8 decodes with U+FFFD, names no file either, and is skipped below.
+    for name in filter(None, [*names, *untracked]):
         path = Path(name)
         if not path.exists() or not any(path.is_relative_to(r) for r in roots):
             continue
@@ -87,11 +95,20 @@ def main(base: str) -> None:
         # mutmut strips only a leading "src".
         parts = path.with_suffix("").parts
         module = ".".join(parts[1:] if parts[:1] == ("src",) else parts).removesuffix(".__init__")
-        touched = changed_lines(name, base, untracked=name in untracked)
+        added, deleted = changed_lines(name, base, untracked=name in untracked)
+        deleted_from: set[str] = set()
+        if deleted:
+            old_code = subprocess.run(
+                ["git", "show", f"{base}:./{name}"],
+                check=True,
+                capture_output=True,
+                encoding="utf-8",
+            ).stdout
+            deleted_from = {func for lines, func in functions(ast.parse(old_code)) if deleted.intersection(lines)}
         code = path.read_text(encoding="utf-8")
         mutated = {m.rsplit("__mutmut_", 1)[0] for m in mutate_file_contents(name, code).mutant_names}
         for lines, func in functions(ast.parse(code)):
-            if not touched & set(lines):
+            if func not in deleted_from and not added.intersection(lines):
                 continue
             if func in mutated:
                 print(f"{module}.{func}__mutmut_*")

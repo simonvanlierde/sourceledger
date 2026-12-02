@@ -35,6 +35,7 @@ py-matrix:
 # the check for listed ones. `mutmut browse` shows survivors.
 
 # Plant small bugs in the package; fail on a mutant the tests miss.
+[positional-arguments]
 py-mutation *names:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -44,14 +45,15 @@ py-mutation *names:
     rm -rf mutants
     # The patterns hold *, so keep the shell from expanding them as file names.
     set -f
-    uv run mutmut run {{ names }}
+    # Patterns arrive as "$@", never pasted into the script: py-mutation-diff builds them from file names.
+    uv run mutmut run "$@"
     survivors=$(uv run mutmut results | sed -nE 's/^ *(.*): (survived|no tests)$/\1/p' | sort)
     listed=$(grep -vE '^(#|$)' tests/mutation-baseline.txt | awk '{ print $1 }' | sort || true)
     new=$(comm -23 <(echo "$survivors" | sed '/^$/d') <(echo "$listed" | sed '/^$/d'))
     echo "$(echo "$survivors" | grep -c . || true) survivors; not in tests/mutation-baseline.txt:"
     echo "${new:-none}"
     gone=
-    if [ -z "{{ names }}" ]; then
+    if [ "$#" -eq 0 ]; then
         gone=$(comm -13 <(echo "$survivors") <(echo "$listed" | sed '/^$/d'))
         echo "listed but no longer surviving (drop them):"
         echo "${gone:-none}"
@@ -66,10 +68,10 @@ py-mutation *names:
 py-mutation-diff base='origin/main':
     #!/usr/bin/env bash
     set -euo pipefail
-    patterns=$(uv run python {{ justfile_directory() }}/just/mutation_diff.py "$(git merge-base {{ base }} HEAD)")
+    patterns=$(uv run python {{ quote(justfile_directory() / "just" / "mutation_diff.py") }} "$(git merge-base {{ quote(base) }} HEAD)")
     if [ -z "$patterns" ]; then echo "no changed function in a mutated module"; exit 0; fi
     set -f
-    {{ just_executable() }} --justfile {{ justfile() }} py-mutation $patterns
+    {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} py-mutation $patterns
 
 # The profile is in tests/conftest.py. CI runs it weekly (property.yml).
 
