@@ -5,8 +5,8 @@ Notes for coding agents working on sourceledger. The `justfile` holds every comm
 
 ## Check
 
-Run `just check` before you call a change done. It runs the stack checks CI runs, so a miss here is caught there too, then
-the `local-check` recipe in `just/local.just` if that file has one.
+Run `just check` before you call a change done. It runs the local stack checks and
+`local-check` from `just/local.just` if present. CI may run extra checks.
 `just fmt` fixes what it can first.
 
 ## Test

@@ -48,6 +48,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       digest: ${{ steps.digest.outputs.value }}
+      notes: ${{ steps.notes.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,7 +74,11 @@ jobs:
       - run: test "$(uv version --short)" = "${GITHUB_REF_NAME#v}"
 
       # Validate and save the notes before PyPI publishes anything.
-      - run: '"$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"'
+      # The release job checks the notes against this hash.
+      - id: notes
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"
+          echo "sha256=$(sha256sum <"$RUNNER_TEMP/notes.md" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -96,23 +101,8 @@ jobs:
           mkdir sbom
           sbom="sbom/$(basename dist/*.tar.gz).cdx.json"
           uv export --locked --no-default-groups --all-extras --format cyclonedx1.5 -o "$sbom"
-          count=$(jq -ers '
-            if length == 1 and (.[0] |
-              .bomFormat == "CycloneDX" and .specVersion == "1.5" and
-              (.metadata.component.name | type == "string" and length > 0) and
-              (.components | type == "array" and all(.[]; (.name | type == "string" and length > 0))))
-            then .[0].components | length
-            else error("invalid CycloneDX SBOM")
-            end
-          ' "$sbom")
-          # uv puts the project in metadata.component, so a project with no dependencies has no components.
-          if [ "$count" -eq 0 ]; then
-            requirements=$(uv export --locked --no-default-groups --all-extras --no-hashes --no-annotate --no-header --no-emit-project -q)
-            if [ -n "$requirements" ]; then
-              echo "::error::The release SBOM has no components but the lockfile exports dependencies"
-              exit 1
-            fi
-          fi
+          uv export --locked --no-default-groups --all-extras --no-hashes --no-annotate --no-header --no-emit-project -q |
+            "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "$sbom" 1.5
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -239,7 +229,7 @@ jobs:
   # PyPI already has this version if this job fails: re-run only this job.
   # A leftover draft is deleted first; a published immutable release needs a new version.
   release:
-    needs: publish
+    needs: [build, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -271,25 +261,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          NOTES_SHA256: ${{ needs.build.outputs.notes }}
         run: |-
           set -euo pipefail
           cd assets
           sdist=$(echo *.tar.gz)
-          # One provenance bundle covers every asset; each gets a copy under its own name.
-          # The glob also checks that each attest step produced exactly one bundle.
-          for f in *; do cp ../provenance/*.json "$f.intoto.jsonl"; done
+          # The SBOM attestation rides on the sdist; the glob checks that its step made one bundle.
           cp ../sbom-attestation/*.json "$sdist.sbom.intoto.jsonl"
-          # Immutable once published: check every attestation before anything is uploaded.
+          # A later job holds the run's artifact token and runs dependency code, so it could swap the notes.
+          test "$(sha256sum <../notes/notes.md | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
+          # The glob also checks that the attest step produced exactly one bundle.
+          for f in *; do
+            case $f in *.intoto.jsonl) continue ;; esac
+            cp ../provenance/*.json "$f.intoto.jsonl"
+          done
           for f in *; do
             case $f in *.intoto.jsonl) continue ;; esac
             # The attestation can lag the attest step by a moment.
             for attempt in 1 2 3; do
-              gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" && break
+              gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" --source-ref "$GITHUB_REF" && break
               [ "$attempt" -lt 3 ] && sleep 10 || exit 1
             done
           done
           gh attestation verify "$sdist" --repo "$GH_REPO" --bundle "$sdist.sbom.intoto.jsonl" \
-            --predicate-type https://cyclonedx.org/bom --signer-workflow "$GH_REPO/.github/workflows/python-release.yml"
+            --predicate-type https://cyclonedx.org/bom --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" --source-ref "$GITHUB_REF"
           printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
           # Only "release not found" means there is none: another error (a rate limit, a 5xx) stops the job.
           if ! state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then

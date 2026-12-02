@@ -19,7 +19,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Scorecard can't read a private repo ("Resource not accessible by integration"), so the
+  # analysis skips until the repo is public. GitHub documents no event payload for a
+  # scheduled run, so this job asks the API instead of testing github.event.repository;
+  # the analysis job can't, since its steps may only be approved actions.
+  visibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      private: ${{ steps.repo.outputs.private }}
+    steps:
+      - id: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          private=$(gh api "repos/$REPO" --jq .private)
+          echo "private=$private" >>"$GITHUB_OUTPUT"
+
   analysis:
+    needs: visibility
+    if: needs.visibility.outputs.private == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

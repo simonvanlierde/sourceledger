@@ -71,6 +71,14 @@
     // Template releases, from .copier-answers.yml. Their tags carry no release date,
     // so the week's wait above would hold them back for good.
     { matchManagers: ['copier'], minimumReleaseAge: null },
+    // The answers file's `_src_path` is the Copier shorthand `gh:...`, which Renovate hands to
+    // `git ls-remote` as it is: "Failed to look up git-tags package gh:... no-result". The
+    // override only changes the lookup. `copier update` still reads `_src_path` itself.
+    {
+      matchManagers: ['copier'],
+      matchPackageNames: ['gh:simonvanlierde/project-templates'],
+      overridePackageName: 'https://github.com/simonvanlierde/project-templates',
+    },
     { matchPackageNames: ['simonvanlierde/**'], minimumReleaseAge: null },
     {
       matchManagers: ['github-actions', 'pre-commit', 'pep621'],

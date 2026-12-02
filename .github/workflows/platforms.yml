@@ -1,0 +1,67 @@
+name: platforms
+
+# The tests on macOS and Windows once a week, with each stack's own test command. The
+# per-push workflows run on Linux; this run catches a missing encoding="utf-8", a path
+# built with `/`, a POSIX-only module or a case-sensitive file name before a user does.
+# Lint and types read the same code on every OS, so they run on Linux only.
+# A failed scheduled run opens one issue (or comments on the open one). On public repos,
+# GitHub pauses schedules after 60 days of inactivity. Re-enable them from the Actions tab.
+on:
+  pull_request:
+    paths: [.github/workflows/platforms.yml]
+  schedule:
+    - cron: "29 4 * * 1" # Mondays, 04:29 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A manual run can replace a pending run in the same group, even without cancellation.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: "platforms: python (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      # As in python.yml: uv checks every package against OSV's malware advisories before
+      # its code runs. The preview flag only silences the "experimental" warning.
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+    steps:
+      # The Windows runner's git turns LF into CRLF on checkout, so a test that hashes or
+      # compares a committed file would fail there alone. Check out the committed bytes.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          save-cache: ${{ github.event_name != 'pull_request' }}
+          version: "0.13.9"
+          python-version: "3.15"
+
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  notify:
+    # Weekly only. Opens one issue, or comments on the open one, when a job above fails.
+    # The only job that may write issues.
+    name: "platforms: report failure"
+    needs: ['python']
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly platforms run failed

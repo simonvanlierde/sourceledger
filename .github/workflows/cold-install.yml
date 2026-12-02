@@ -5,9 +5,11 @@ name: cold install
 # it fails a new contributor. It runs the ```sh blocks under `## Development`, from
 # the checkout: a `pip install` or `npm install` of the published package can't pass
 # before the first release, so keep those under another heading.
+# A pull request runs it when the setup it follows changes; the weekly run catches a
+# dependency release that breaks a step.
 on:
   pull_request:
-    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/pyproject.toml", "**/uv.lock", "**/.python-version"]
+    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]
   schedule:
     - cron: "47 5 * * 1" # Mondays, 05:47 UTC
   workflow_dispatch:
