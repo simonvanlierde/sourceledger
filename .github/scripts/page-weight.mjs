@@ -122,7 +122,8 @@ async function weigh(page) {
       const fonts = file === page
         ? [...html.matchAll(STYLE)].flatMap(([, css]) => fontsOf(css, file))
         : fontsOf(bytes.toString(), file);
-      for (const font of fonts.filter((f) => f && !seen.has(f))) {
+      for (const font of fonts) {
+        if (!font || seen.has(font)) continue;
         seen.add(font);
         queue.push([font, page]);
       }
@@ -133,7 +134,8 @@ async function weigh(page) {
         if (spec.startsWith(".") || spec.startsWith("/")) found.push(resolve(spec, file));
       }
     }
-    for (const dep of found.filter((f) => f && !seen.has(f))) {
+    for (const dep of found) {
+      if (!dep || seen.has(dep)) continue;
       seen.add(dep);
       queue.push([dep, file]);
     }
