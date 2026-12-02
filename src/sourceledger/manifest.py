@@ -65,6 +65,7 @@ _TABLE_FIELD_TYPES = (
     "geojson",
     "geopoint",
     "integer",
+    "list",
     "number",
     "object",
     "string",
@@ -349,7 +350,7 @@ def _check_table_fields(source: Source) -> None:
             and field.get("type") in _TABLE_FIELD_TYPES
             and isinstance(field.get("description", ""), str)
         ):
-            msg = f"{sid}: each table_fields entry needs a name, a Table Schema type and optional text description"
+            msg = f"{sid}: table_fields entry {field!r} needs a name, a Table Schema type and optional text description"
             raise ValueError(msg)
         name = field["name"]
         if name in seen:

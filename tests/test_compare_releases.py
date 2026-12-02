@@ -1,5 +1,6 @@
 """`revisions OLD NEW`: two releases compared by their datapackage.json, and nothing else."""
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -16,9 +17,20 @@ from sourceledger.report import compare_releases, comparison_lines
 A, B = "a" * 64, "b" * 64
 
 
-def _resource(name: str, raw: str | None = A, vintage: str | None = "v1", digest: str = A) -> dict[str, Any]:
+def _resource(
+    name: str, raw: str | None = A, vintage: str | None = "v1", digest: str = A, schema: object = None
+) -> dict[str, Any]:
     stamp = {k: v for k, v in {"raw_sha256": raw, "vintage": vintage}.items() if v is not None}
-    return {"name": name, "hash": f"sha256:{digest}", "sourceledger": stamp}
+    resource = {"name": name, "hash": f"sha256:{digest}", "sourceledger": stamp}
+    return resource if schema is None else resource | {"schema": schema}
+
+
+def _digest(schema: object) -> str:
+    return "sha256:" + hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+FIELDS = {"fields": [{"name": "year", "type": "integer", "description": "Count"}]}
+RENAMED = {"fields": [{"name": "year", "type": "integer", "description": "Total"}]}
 
 
 def _release(root: Path, resources: list[dict[str, Any]], excluded: object = None) -> Path:
@@ -42,6 +54,21 @@ RESOURCE_CASES = [
     ("vintage", _resource("t"), _resource("t", vintage="v2"), "changed", {"vintage": ("v1", "v2")}),
     ("output", _resource("t"), _resource("t", digest=B), "changed", {"hash": (f"sha256:{A}", f"sha256:{B}")}),
     ("unstated", _resource("t", vintage=None), _resource("t"), "changed", {"vintage": (None, "v1")}),
+    (
+        "declared fields",
+        _resource("t", schema=FIELDS),
+        _resource("t", schema=RENAMED),
+        "changed",
+        {"schema": (_digest(FIELDS), _digest(RENAMED))},
+    ),
+    (
+        "key order",
+        _resource("t", schema={"fields": [], "x": 1}),
+        _resource("t", schema={"x": 1, "fields": []}),
+        "unchanged",
+        {},
+    ),
+    ("schema added", _resource("t"), _resource("t", schema=FIELDS), "changed", {"schema": (None, _digest(FIELDS))}),
     (
         "all three",
         _resource("t"),

@@ -117,7 +117,7 @@
             "properties": {
               "name": { "type": "string", "minLength": 1 },
               "type": {
-                "enum": ["any", "array", "boolean", "date", "datetime", "duration", "geojson", "geopoint", "integer", "number", "object", "string", "time", "year", "yearmonth"]
+                "enum": ["any", "array", "boolean", "date", "datetime", "duration", "geojson", "geopoint", "integer", "list", "number", "object", "string", "time", "year", "yearmonth"]
               },
               "description": { "type": "string" }
             }

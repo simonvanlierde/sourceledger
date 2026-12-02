@@ -594,7 +594,7 @@ def _resource(
             for key in ("type", "format", "mediatype", "schema"):
                 del resource[key]
     elif out.suffix == _PARQUET_SUFFIX:
-        resource.update(format="parquet", mediatype="application/vnd.apache.parquet")
+        resource.update(format="parquet", mediatype=FILE_TABLE_MEDIA_TYPES["parquet"])
         del resource["encoding"]
     if source.get("license"):
         licence = {"name": source["license"], "path": source.get("terms_url"), "title": source.get("terms")}

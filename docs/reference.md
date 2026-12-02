@@ -44,7 +44,7 @@ Without `format`, the URL extension selects JSON (`.json`) or Excel (`.xlsx`); o
 CSV and JSON can be gzipped; decompression stays within `max_bytes`.
 CSV and JSON input must be UTF-8, with or without a byte-order mark. `build` refuses any other encoding, names the source and the first bad byte, and says to re-save the file as UTF-8.
 JSON input must be an array of objects. Numbers keep their spelling: `1e5` stays `1e5`, and `1.10` stays `1.10`.
-`format = "file"` keeps archives, rasters and other files unchanged, without unpacking or parsing them.
+`format = "file"` keeps archives, rasters and other files unchanged, without unpacking or parsing them. A copied CSV or Parquet file can [declare its columns](#columns-for-copied-tables).
 
 `validate` reports a missing `terms`, `terms_url`, `license` or `redistribute`. The other
 keys are checked when the manifest loads. Keys not listed here are kept for your own reader.
@@ -62,7 +62,7 @@ run when sourceledger loads it.
 
 ### Columns for copied tables
 
-For a source with `format = "file"` and a URL ending in `.csv` or `.parquet`, set
+For a source with `format = "file"` and a URL whose path ends in `.csv` or `.parquet`, in any case, set
 `table_fields` inside its `[[source]]` table:
 
 ```toml
@@ -198,7 +198,8 @@ the other resources and their revisions. Dataset releases preserve this field.
   `name`, and [excluded inputs](decisions/0008-excluded-cache-inputs.md) by ID. Each is
   `added`, `removed`, `unchanged` or `changed`, and a changed one lists which of these
   differ, with the old and new value: the input bytes (`sourceledger.raw_sha256`, or an
-  excluded input's `sha256` and `bytes`), the `vintage` and the output `hash`. Licence,
+  excluded input's `sha256` and `bytes`), the `vintage`, the output `hash` and a hash of the
+  resource's `schema`, which catches edited `table_fields` on a copied file. Licence,
   version and authors are not compared, and a renamed resource is one removed and one added.
   Text output has one line per resource that is not unchanged, a summary line for the
   excluded inputs (`1,308 excluded inputs: 1,301 unchanged, 7 changed`) followed by the
@@ -323,8 +324,9 @@ Each is a list in NEW's order, then the entries only OLD has, in OLD's order. An
 `name` (resources) or `id` (excluded inputs), a `status` of `added`, `removed`, `unchanged` or
 `changed`, and `changes`. `changes` is empty unless the status is `changed`. Then it maps each
 differing field to `{"old", "new"}`, with `null` for a value a package does not state. The
-fields are `raw_sha256`, `vintage` and `hash` for a resource, and `sha256` and `bytes` for an
-excluded input. Hashes and vintages are strings. `hash` keeps its `sha256:` prefix.
+fields are `raw_sha256`, `vintage`, `hash` and `schema` for a resource, and `sha256` and `bytes` for an
+excluded input. Hashes and vintages are strings. `hash` keeps its `sha256:` prefix. `schema` is
+`sha256:` and the hash of the resource's `schema` as compact JSON with sorted keys.
 A stated byte count is a non-negative integer.
 
 ### Problems, failures and exit codes

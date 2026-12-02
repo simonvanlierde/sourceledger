@@ -646,7 +646,7 @@ def _hex(resource: dict[str, Any]) -> str:
 
 
 def _media_type(resource: dict[str, Any]) -> str:
-    """A resource's media type; a copied file has none in the package, so it is generic bytes."""
+    """A resource's media type; a copied file without `table_fields` has none, so it is generic bytes."""
     return resource.get("mediatype", "application/octet-stream")
 
 
