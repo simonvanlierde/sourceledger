@@ -65,12 +65,6 @@ sourceledger.fetcher.x__content_length__mutmut_7  HTTP header names are case-ins
 sourceledger.fetcher.x__content_length__mutmut_8  HTTP header names are case-insensitive
 sourceledger.fetcher.x__content_length__mutmut_9  HTTP header names are case-insensitive
 sourceledger.fetcher.x__download__mutmut_11  HTTP header names are case-insensitive
-sourceledger.fetcher.x__download__mutmut_22  temp-file name only; the file is renamed or deleted in the same call
-sourceledger.fetcher.x__download__mutmut_23  temp-file name only; the file is renamed or deleted in the same call
-sourceledger.fetcher.x__download__mutmut_25  temp-file name only; the file is renamed or deleted in the same call
-sourceledger.fetcher.x__download__mutmut_26  temp-file name only; the file is renamed or deleted in the same call
-sourceledger.fetcher.x__download__mutmut_29  temp-file name only; the file is renamed or deleted in the same call
-sourceledger.fetcher.x__download__mutmut_30  temp-file name only; the file is renamed or deleted in the same call
 sourceledger.fetcher.x__download__mutmut_46  cleanup after an error that is raised anyway; the file always exists there
 sourceledger.fetcher.x__download__mutmut_48  cleanup after an error that is raised anyway; the file always exists there
 sourceledger.fetcher.x__download__mutmut_8  HTTP header names are case-insensitive
