@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Fails when a built page's first-visit weight goes over its budget. A page weighs its
+// Fails when a built page's static asset weight goes over its budget. A page weighs its
 // gzipped HTML plus the same-origin files it loads up front: stylesheets, scripts and the
-// modules they import statically, preloads, icons and images. gzip stands in for the
-// bytes on the wire. Cross-origin requests, fonts reached only through CSS @font-face and
-// dynamic import() chunks load later or elsewhere and are not counted, and neither are
-// imports inside an inline <script>.
+// modules they import statically, preloads, icons, images and local @font-face files.
+// gzip stands in for bytes on the wire. Count declared fonts as an upper bound because
+// CSS alone cannot tell which faces the browser will use. Cross-origin requests, dynamic
+// import() chunks, assets loaded by JavaScript at runtime and inline script imports are not counted.
 //
 //   node page-weight.mjs <build folder> [base path]
 //
@@ -30,6 +30,9 @@ const LINK_REL = /\b(stylesheet|preload|modulepreload|icon)\b/i;
 const ISLAND_URLS = ["component-url", "renderer-url", "before-hydration-url"];
 // Static `import ... from "x"` and `import "x"`; `import("x")` has a paren and stays out.
 const STATIC_IMPORT = /\b(?:from|import)\s*["']([^"']+)["']/g;
+const FONT_FACE = /@font-face\s*\{([^{}]*)\}/gi;
+const CSS_URL = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^\s)]+))\s*\)/gi;
+const STYLE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 // A scheme (https:, data:), a protocol-relative //host or a bare #fragment: not a file here.
 const ELSEWHERE = /^([a-z][a-z0-9+.-]*:|\/\/|#)/i;
 
@@ -59,8 +62,7 @@ function resolve(ref, from) {
   return posix.normalize(local).replace(/^\/+/, "");
 }
 
-function linksOf(html, page) {
-  const refs = [];
+function uncomment(html) {
   // A tag inside an HTML comment, such as the web app's note on scripts, loads nothing.
   // Strip until nothing changes: one pass over "<!<!---->---->" leaves a comment behind.
   let live = html;
@@ -68,12 +70,24 @@ function linksOf(html, page) {
     before = live;
     live = live.replace(/<!--[\s\S]*?-->/g, "");
   }
-  for (const [tag, name] of [...live.matchAll(TAG)].map((m) => [m[0], m[1].toLowerCase()])) {
+  return live;
+}
+
+function linksOf(html, page) {
+  const refs = [];
+  for (const [tag, name] of [...html.matchAll(TAG)].map((m) => [m[0], m[1].toLowerCase()])) {
     if (name === "link" && !LINK_REL.test(attr(tag, "rel") ?? "")) continue;
     if (name === "astro-island") refs.push(...ISLAND_URLS.map((a) => attr(tag, a)));
     else refs.push(attr(tag, name === "link" ? "href" : "src"));
   }
   return refs.map((r) => resolve(r, page)).filter(Boolean);
+}
+
+function fontsOf(css, file) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...clean.matchAll(FONT_FACE)].flatMap(([, face]) =>
+    [...face.matchAll(CSS_URL)].map(([, double, single, bare]) => resolve(double ?? single ?? bare, file)),
+  );
 }
 
 // Undefined when `file` is missing and only a module `via` imports it: text in a string or
@@ -102,7 +116,17 @@ async function weigh(page) {
     if (!loaded) continue;
     const { bytes, gz } = loaded;
     total += gz;
-    const found = file === page ? linksOf(bytes.toString(), page) : [];
+    const html = file === page ? uncomment(bytes.toString()) : "";
+    const found = file === page ? linksOf(html, page) : [];
+    if (file === page || file.endsWith(".css")) {
+      const fonts = file === page
+        ? [...html.matchAll(STYLE)].flatMap(([, css]) => fontsOf(css, file))
+        : fontsOf(bytes.toString(), file);
+      for (const font of fonts.filter((f) => f && !seen.has(f))) {
+        seen.add(font);
+        queue.push([font, page]);
+      }
+    }
     if (/\.m?js$/.test(file)) {
       for (const [, spec] of bytes.toString().matchAll(STATIC_IMPORT)) {
         // A bare specifier (`react`) was bundled at build time and is no file here.

@@ -423,6 +423,8 @@ def test_the_schema_lists_the_same_table_field_types_as_the_loader() -> None:
 @pytest.mark.parametrize(
     ("url", "fields", "error"),
     [
+        ("https://example.org/a.csv/", '{name = "x", type = "integer"}', r"needs format"),
+        ("https://example.org/a.parquet/.", '{name = "x", type = "integer"}', r"needs format"),
         ("https://example.org/a.bin?name=a.csv", '{name = "x", type = "integer"}', r"needs format"),
         (
             "https://example.org/a.csv",

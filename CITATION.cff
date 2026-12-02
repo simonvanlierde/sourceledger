@@ -12,8 +12,8 @@ authors:
 doi: "10.5281/zenodo.23460694"
 repository-code: "https://github.com/simonvanlierde/sourceledger"
 license: MIT
-version: "0.8.0"
-date-released: "2026-12-01"
+version: "0.9.0"
+date-released: "2026-12-02"
 keywords:
   - "provenance"
   - "data pipeline"

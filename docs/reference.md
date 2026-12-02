@@ -54,7 +54,7 @@ top of `sources.toml`. `init` writes it with the version you have installed in p
 one shown:
 
 ```toml
-#:schema https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.8.0/src/sourceledger/sources.schema.json
+#:schema https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.9.0/src/sourceledger/sources.schema.json
 ```
 
 The editor schema checks the shape of the manifest. Some checks, such as duplicate column names,
@@ -280,7 +280,7 @@ goes away), `stage` (the command name) and `errors`. Each error is an object wit
 `message` and `help`, the same two lines the text output prints; `help` is `null` when
 there is no known next step. A successful run has an empty `errors` list. Warnings can
 still appear on stderr. `init`, `attribution` and `report` do not accept `--json`: they write a starter file, Markdown or HTML.
-[`report.schema.json`](https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.8.0/docs/report.schema.json) is the JSON Schema of every report, failures included. Use the schema for the version you run. A later version may add fields.
+[`report.schema.json`](https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.9.0/docs/report.schema.json) is the JSON Schema of every report, failures included. Use the schema for the version you run. A later version may add fields.
 
 | Command | Result field | Meaning |
 | --- | --- | --- |

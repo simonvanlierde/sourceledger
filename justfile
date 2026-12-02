@@ -52,7 +52,7 @@ docs-serve:
 
 # Zensical links pages to their assets with relative paths, so the check needs no base path.
 
-# Fail when a page in _docs/ is over its first-visit weight budget, set in .github/scripts/page-weight.mjs. Run after `just docs`.
+# Fail when a page in _docs/ is over its static asset budget, set in .github/scripts/page-weight.mjs. Run after `just docs`.
 docs-page-weight:
     node .github/scripts/page-weight.mjs _docs
 

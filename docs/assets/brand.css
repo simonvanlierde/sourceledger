@@ -6,13 +6,6 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Newsreader";
-  src: url("fonts/newsreader-400-italic-latin.woff2") format("woff2");
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-}
-@font-face {
   font-family: "IBM Plex Sans";
   src: url("fonts/plex-sans-latin.woff2") format("woff2");
   font-weight: 400 600;
