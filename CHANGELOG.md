@@ -8,14 +8,26 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+### Upgrade notes
+
+- **Breaking:** If you use `table_fields` as a custom source key, rename it in your manifest and reader. SourceLedger now reserves it for column declarations.
+- **Breaking:** If you validate `revisions OLD NEW --json` with the 0.8.0 report schema, update to the schema for 0.9.0. If your code checks comparison keys, accept the new `changes.schema` key.
+
 ### Added
 
-- Declare [columns for copied CSV and Parquet tables](docs/reference.md#columns-for-copied-tables) with `table_fields` in `sources.toml`. Build and release include the resulting Table Schema in `datapackage.json` without changing the table bytes.
+- Declare [columns for copied CSV and Parquet tables](docs/reference.md#columns-for-copied-tables) with `table_fields` in `sources.toml`. Build and release include the column names and types in `datapackage.json` without rewriting the files.
 
 ### Changed
 
-- `revisions OLD NEW` also compares each resource's `schema`, so a release that only edits declared columns shows as changed.
-- Aligned the documentation site, favicon, logo, and social card with the shared University Press / Monograph visual family (warm rag paper `#f4f1ea`, 2px ink-ruled header, Prussian blue `#1e3f78` accent, Newsreader + IBM Plex Sans/Mono, and ledger mark).
+- [Compare releases](docs/reference.md#comparing-releases) now reports changes to a resource's schema, even when its data bytes did not change.
+- The documentation site uses new typefaces, colours and a ledger icon.
+
+All 13 benchmark cases passed in five paired Linux runs against 0.8.0. Median CPU time
+rose from 53.0 to 58.8 ms to load a 500-source manifest with column declarations, and
+from 214 to 235 ms to compare releases with 5,000 table schemas. The two releases used
+the same input files.
 
 ## [0.8.0] - 2026-12-01
 
@@ -461,7 +473,8 @@ Upgrade steps:
   vintage or pin.
 - Manifest key `vintage`. The key `release` is still read, with a warning.
 
-[Unreleased]: https://github.com/simonvanlierde/sourceledger/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/simonvanlierde/sourceledger/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/simonvanlierde/sourceledger/compare/v0.5.1...v0.6.0

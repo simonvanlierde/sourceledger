@@ -39,6 +39,7 @@ from sourceledger.manifest import (
     UNIMPLEMENTED,
     Source,
     _check_output_format,
+    _check_table_fields,
     _vintage,
     implemented,
     output_name,
@@ -133,6 +134,7 @@ def _output_problems(source: Source, raw: Path, out: Path, resource: dict[str, A
     revision = provenance.get("build_revision") if isinstance(provenance, dict) else None
     build_revision = revision if isinstance(revision, str) and revision.strip() else None
     try:
+        _check_table_fields(source)
         record = current_record(source, raw)
         if source.get("format") == FILE_FORMAT:
             expected = _resource(source, record, [], out, build_revision=build_revision)

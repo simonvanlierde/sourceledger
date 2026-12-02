@@ -154,6 +154,13 @@ def test_load_manifest(benchmark: BenchmarkFixture, tmp_path: Path) -> None:
     assert len(sources) == 501
 
 
+def test_load_manifest_with_table_fields(benchmark: BenchmarkFixture, tmp_path: Path) -> None:
+    fields = ", ".join(f'{{name = "column{i}", type = "integer"}}' for i in range(20))
+    _write_manifest(tmp_path, count=500, rows=500, extra=f'format = "file"\ntable_fields = [{fields}]')
+    sources = benchmark(manifest_mod.load_manifest, tmp_path / "sources.toml")
+    assert len(sources) == 501
+
+
 def test_fetch(benchmark: BenchmarkFixture, project: Path) -> None:
     # After the first round each fetch re-downloads the same bytes: file:// has no 304.
     sources = manifest_mod.load_manifest(project / "sources.toml")
@@ -205,7 +212,17 @@ def _release(folder: Path, resources: int, excluded: int, changed: int) -> Path:
     digest = "0" * 64
     package = {
         "resources": [
-            {"name": f"r{i}", "hash": f"sha256:{digest}", "sourceledger": {"raw_sha256": digest, "vintage": "2026"}}
+            {
+                "name": f"r{i}",
+                "hash": f"sha256:{digest}",
+                "sourceledger": {"raw_sha256": digest, "vintage": "2026"},
+                "schema": {
+                    "fields": [
+                        {"name": "year", "type": "year"},
+                        {"name": "value", "type": "integer" if i < changed else "number"},
+                    ]
+                },
+            }
             for i in range(resources)
         ],
         "excluded_inputs": {

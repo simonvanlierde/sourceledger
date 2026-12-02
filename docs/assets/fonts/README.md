@@ -1,8 +1,15 @@
-# Arimo
+# Fonts
+
+The site serves these fonts locally under the SIL Open Font License 1.1.
+
+- [Newsreader notice](OFL-newsreader.txt) for the display face and social card.
+- [IBM Plex notice](OFL-ibm-plex.txt) for the body and code faces.
+
+## Arimo subset
 
 `arimo.woff2` is a subset of the variable Arimo font from
 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/arimo), distributed under
-[the SIL Open Font License](OFL.txt). The site serves it locally.
+[the SIL Open Font License](OFL.txt).
 
 It keeps Basic Latin, Latin-1, General Punctuation, the arrows (U+2190–21FF), and the two
 other characters the pages use: the subscript two of CO₂ (U+2082) and the box-drawing line

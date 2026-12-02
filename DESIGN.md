@@ -30,8 +30,7 @@ The site serves the Markdown in `docs/` at the published `/sourceledger/` addres
 ## Colour and typography
 
 `docs/assets/docs-tokens.css` defines the shared colour and font tokens.
-`docs/assets/brand.css` applies the Chalk & cobalt palette: chalk paper, blue-black ink
-and cobalt links. Pale blue marks the selected navigation entry and text selection.
+`docs/assets/brand.css` applies the Monograph palette: warm paper, dark ink and Prussian blue links. Pale blue marks the selected navigation entry and text selection.
 The provenance flow uses a deep blue panel with light blue source identifiers.
 Muted blue text, rules and code surfaces support the reading hierarchy.
 Search keeps the theme's black foreground so its translucent result counts retain contrast.
@@ -39,9 +38,8 @@ The social card uses the same palette, with muted light blue text and blue rules
 Its ruled paper represents a ledger. Status colours retain their semantic meaning.
 Links stay underlined. Keyboard focus remains visible.
 
-Arimo is served locally from `docs/assets/fonts/`, with Helvetica and Arial fallbacks.
-Its licence and source are beside the font. Code uses the system monospace stack.
-The site does not fetch fonts from a third party.
+The site serves Newsreader for display text, IBM Plex Sans for prose and IBM Plex Mono for code.
+The [font notices](docs/assets/fonts/README.md) sit beside the local font files.
 
 ## Reading and navigation
 
@@ -76,9 +74,5 @@ require review of that allowlist. The policy is inserted before any scripts.
 
 ## Template source
 
-The full-project Copier baseline remains v0.15.0 in `.copier-answers.yml`.
-The shared docs tokens and Zensical token mappings come from
-[project-templates v0.16.1](https://github.com/simonvanlierde/project-templates/tree/v0.16.1).
-The hash policy adapts that release's Starlight build hook to Zensical.
-The `docs_engine: zensical` answer selects the engine for the next full Copier update.
-That update must still offer the release, hook and dependency-policy changes outside this docs slice.
+The current Copier baseline is recorded in `.copier-answers.yml` under `_commit`.
+The Zensical theme uses the local tokens and template overrides described above.

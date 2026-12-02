@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import posixpath
 import re
 import sys
 import tomllib
@@ -333,12 +334,12 @@ def _check_table_fields(source: Source) -> None:
     sid = source["id"]
     url = source.get("url")
     if source.get("format") != FILE_FORMAT or (
-        isinstance(url, str) and PurePosixPath(urlsplit(url).path).suffix[1:].lower() not in FILE_TABLE_MEDIA_TYPES
+        isinstance(url, str) and posixpath.splitext(urlsplit(url).path)[1][1:].lower() not in FILE_TABLE_MEDIA_TYPES
     ):
-        msg = f'{sid}: table_fields in sources.toml needs format = "file" and a .csv or .parquet URL'
+        msg = f'{sid}: table_fields needs format = "file" and a .csv or .parquet URL'
         raise ValueError(msg)
     if not isinstance(fields, list) or not fields:
-        msg = f"{sid}: table_fields in sources.toml must be a nonempty array of fields"
+        msg = f"{sid}: table_fields must be a nonempty array of fields"
         raise ValueError(msg)
     seen: set[str] = set()
     for field in fields:
@@ -348,11 +349,17 @@ def _check_table_fields(source: Source) -> None:
             and isinstance(field.get("name"), str)
             and field["name"]
             and field.get("type") in _TABLE_FIELD_TYPES
-            and isinstance(field.get("description", ""), str)
+            and isinstance(description := field.get("description", ""), str)
         ):
             msg = f"{sid}: table_fields entry {field!r} needs a name, a Table Schema type and optional text description"
             raise ValueError(msg)
         name = field["name"]
+        try:
+            name.encode()
+            description.encode()
+        except UnicodeEncodeError as error:
+            msg = f"{sid}: table_fields name and description must be valid UTF-8 text"
+            raise ValueError(msg) from error
         if name in seen:
             msg = f"{sid}: table_fields repeats column {name!r}"
             raise ValueError(msg)

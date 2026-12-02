@@ -45,7 +45,7 @@ jobs:
 
       - run: just docs
 
-      # Each page's first-visit weight, gzipped, against the budget in .github/scripts/page-weight.mjs.
+      # Each page's static asset weight, gzipped, against the budget in .github/scripts/page-weight.mjs.
       # It needs only Node, which the runner has.
       - run: just docs-page-weight
 

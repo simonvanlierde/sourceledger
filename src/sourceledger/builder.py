@@ -39,6 +39,7 @@ from sourceledger.manifest import (
     Source,
     _check_name,
     _check_output_format,
+    _check_table_fields,
     implemented,
     output_name,
     raw_name,
@@ -402,7 +403,10 @@ def build_sources(
     check_build_revision(build_revision)
     # Before any output is written: a broken pyproject.toml must not cost a whole build.
     name = name or _package_name()
-    selected = {s["id"] for s in select(sources, only)}
+    chosen = select(sources, only)
+    for source in implemented(chosen):
+        _check_table_fields(source)
+    selected = {s["id"] for s in chosen}
     earlier = {} if only is None else _listed(processed / DATAPACKAGE)
     processed.mkdir(parents=True, exist_ok=True)
     written = []

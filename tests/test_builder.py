@@ -58,6 +58,34 @@ def test_the_whole_pipeline_runs_from_a_local_file(upstream: Path) -> None:
     assert {(r["source_url"], r["raw_sha256"]) for r in rows} == {(record["url"], record["sha256"])}
 
 
+@pytest.mark.parametrize(
+    ("suffix", "field", "message"),
+    [
+        (".bin", {"name": "year", "type": "integer"}, "needs format"),
+        (".csv", {"name": "year", "type": "invalid"}, "needs a name"),
+        (".parquet", {"name": "year", "type": "invalid"}, "needs a name"),
+        (".csv", {"name": "\ud800", "type": "integer"}, "valid UTF-8"),
+        (".parquet", {"name": "year", "type": "integer", "description": "\ud800"}, "valid UTF-8"),
+    ],
+)
+def test_build_and_validate_check_declared_fields_from_python(
+    upstream: Path, suffix: str, field: dict[str, str], message: str
+) -> None:
+    source = sourceledger.load_manifest()[0]
+    source.update(format="file", url=upstream.with_suffix(suffix).as_uri())
+    sourceledger.record(source, upstream)
+    source["table_fields"] = [field]
+    with pytest.raises(ValueError, match=message):
+        sourceledger.build([source])
+    assert not OUT.parent.exists()
+
+    del source["table_fields"]
+    sourceledger.build([source])
+    assert sourceledger.validate([source]) == []
+    source["table_fields"] = [field]
+    assert any("table_fields" in problem and message in problem for problem in sourceledger.validate([source]))
+
+
 @pytest.mark.parametrize("revision", ["", "   ", "bad-\ud800-revision"])
 def test_invalid_build_revision_keeps_existing_outputs(upstream: Path, revision: str) -> None:
     assert _run("fetch", "build") == [0, 0]
