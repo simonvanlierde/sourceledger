@@ -349,14 +349,14 @@ def _check_table_fields(source: Source) -> None:
             and isinstance(field.get("name"), str)
             and field["name"]
             and field.get("type") in _TABLE_FIELD_TYPES
-            and isinstance(field.get("description", ""), str)
+            and isinstance(description := field.get("description", ""), str)
         ):
             msg = f"{sid}: table_fields entry {field!r} needs a name, a Table Schema type and optional text description"
             raise ValueError(msg)
         name = field["name"]
         try:
             name.encode()
-            field.get("description", "").encode()
+            description.encode()
         except UnicodeEncodeError as error:
             msg = f"{sid}: table_fields name and description must be valid UTF-8 text"
             raise ValueError(msg) from error
