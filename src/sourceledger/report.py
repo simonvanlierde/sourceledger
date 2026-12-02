@@ -439,7 +439,7 @@ def _schema_digest(schema: object) -> str | None:
     """`sha256:` and the hash of the schema as sorted, compact JSON, or None without one."""
     if schema is None:
         return None
-    text = json.dumps(schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    text = json.dumps(schema, sort_keys=True, separators=(",", ":"))
     return f"sha256:{hashlib.sha256(text.encode()).hexdigest()}"
 
 
