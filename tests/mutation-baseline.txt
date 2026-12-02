@@ -65,8 +65,6 @@ sourceledger.fetcher.x__content_length__mutmut_7  HTTP header names are case-ins
 sourceledger.fetcher.x__content_length__mutmut_8  HTTP header names are case-insensitive
 sourceledger.fetcher.x__content_length__mutmut_9  HTTP header names are case-insensitive
 sourceledger.fetcher.x__download__mutmut_11  HTTP header names are case-insensitive
-sourceledger.fetcher.x__download__mutmut_46  cleanup after an error that is raised anyway; the file always exists there
-sourceledger.fetcher.x__download__mutmut_48  cleanup after an error that is raised anyway; the file always exists there
 sourceledger.fetcher.x__download__mutmut_8  HTTP header names are case-insensitive
 sourceledger.fetcher.x__download__mutmut_9  HTTP header names are case-insensitive
 sourceledger.fetcher.x__get__mutmut_34  the loop raises on attempt _ATTEMPTS, so the range's end is never reached
