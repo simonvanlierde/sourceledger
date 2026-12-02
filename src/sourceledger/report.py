@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import re
@@ -359,8 +360,9 @@ def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
     """Compare two releases by their metadata: which resources and excluded inputs were added, removed or changed.
 
     `old` and `new` are each a release folder or a `datapackage.json`. Resources pair by `name` and
-    compare `sourceledger.raw_sha256`, `sourceledger.vintage` and `hash`. Excluded inputs pair by id and
-    compare `sha256` and `bytes`. Entries come in `new` order, then the removed ones in `old` order. Each
+    compare `sourceledger.raw_sha256`, `sourceledger.vintage`, `hash` and a hash of `schema`, which
+    changes with declared `table_fields` even when a copied file's bytes do not. Excluded inputs pair by
+    id and compare `sha256` and `bytes`. Entries come in `new` order, then the removed ones in `old` order. Each
     entry has `status` (added, removed, unchanged or changed) and `changes`: `{field: {"old", "new"}}`,
     empty unless changed. No file is read except the two packages, so run `verify` on each folder to
     check its files. Raises OSError when a package cannot be read, and ValueError for invalid JSON or
@@ -428,8 +430,17 @@ def _by_resource(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any
             "raw_sha256": _comparison_text(stamp.get("raw_sha256"), "raw_sha256", label),
             "vintage": _comparison_text(stamp.get("vintage"), "vintage", label),
             "hash": _comparison_text(resource.get("hash"), "hash", label),
+            "schema": _schema_digest(resource.get("schema")),
         }
     return found
+
+
+def _schema_digest(schema: object) -> str | None:
+    """`sha256:` and the hash of the schema as sorted, compact JSON, or None without one."""
+    if schema is None:
+        return None
+    text = json.dumps(schema, sort_keys=True, separators=(",", ":"))
+    return f"sha256:{hashlib.sha256(text.encode()).hexdigest()}"
 
 
 def _excluded(package: dict[str, Any], path: Path) -> dict[str, dict[str, Any]]:
@@ -472,7 +483,7 @@ def _compare(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]], key
     return entries
 
 
-_HASHES = ("raw_sha256", "sha256", "hash")
+_HASHES = ("raw_sha256", "sha256", "hash", "schema")
 _CHANGED, _UNCHANGED = "changed", "unchanged"
 
 

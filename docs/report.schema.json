@@ -185,7 +185,7 @@
           "items": {
             "$ref": "#/$defs/releaseChange",
             "required": ["name"],
-            "properties": {"id": false, "changes": {"propertyNames": {"enum": ["raw_sha256", "vintage", "hash"]}}},
+            "properties": {"id": false, "changes": {"propertyNames": {"enum": ["raw_sha256", "vintage", "hash", "schema"]}}},
             "unevaluatedProperties": false
           }
         },
@@ -209,7 +209,7 @@
       }
     },
     "releaseChange": {
-      "description": "One resource or excluded input compared across two releases. `changes` holds each changed field with its old and new value, `null` where a release does not state it: raw_sha256, vintage and hash for a resource; sha256 and bytes for an excluded input. It is empty unless `status` is changed.",
+      "description": "One resource or excluded input compared across two releases. `changes` holds each changed field with its old and new value, `null` where a release does not state it: raw_sha256, vintage, hash and schema for a resource; sha256 and bytes for an excluded input. It is empty unless `status` is changed.",
       "type": "object",
       "properties": {
         "name": {"type": "string"},

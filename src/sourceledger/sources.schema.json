@@ -104,7 +104,24 @@
         },
         "format": {
           "enum": ["csv", "json", "xlsx", "file"],
-          "description": "file: keep the original bytes without a table. Otherwise choose the reader, or infer it from the URL extension."
+          "description": "file: keep the original bytes without parsing. Otherwise choose the reader, or infer it from the URL extension."
+        },
+        "table_fields": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Columns in file order for a copied CSV or Parquet table.",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": {
+                "enum": ["any", "array", "boolean", "date", "datetime", "duration", "geojson", "geopoint", "integer", "list", "number", "object", "string", "time", "year", "yearmonth"]
+              },
+              "description": { "type": "string" }
+            }
+          }
         },
         "sheet": { "type": "string", "description": "The Excel sheet to read. The first unless set." },
         "headers": {
@@ -129,6 +146,7 @@
       "if": { "properties": { "status": { "const": "implemented" } } },
       "then": { "required": ["url", "terms", "terms_url", "license", "redistribute"] },
       "dependentSchemas": {
+        "table_fields": { "required": ["format"], "properties": { "format": { "const": "file" } } },
         "headers": { "properties": { "url": { "pattern": "^[Hh][Tt][Tt][Pp][Ss]:" } } }
       }
     }

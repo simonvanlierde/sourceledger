@@ -128,6 +128,71 @@ def _json(capsys: pytest.CaptureFixture[str]) -> dict:
 # The redistribute guarantee: decision 0006's two tests, then the hash pass on its own.
 
 
+@pytest.mark.parametrize(
+    ("extension", "media_type"),
+    [("csv", "text/csv"), ("PARQUET", "application/vnd.apache.parquet")],
+)
+@pytest.mark.usefixtures("stand_ins")
+def test_a_declared_file_table_survives_build_validation_and_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], extension: str, media_type: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "codemeta.json").write_text(json.dumps(CODEMETA), encoding="utf-8")
+    filename = f"open.{extension}"
+    upstream = tmp_path / "upstream" / filename
+    upstream.parent.mkdir()
+    # The Parquet case uses opaque bytes to catch any attempt to parse the file.
+    original = TABLE if extension == "csv" else b"opaque bytes"
+    upstream.write_bytes(original)
+    fields = [{"name": "year", "type": "integer"}, {"name": "ducks/ha", "type": "number", "description": "Count"}]
+    manifest = tmp_path / "sources.toml"
+
+    def declare(description: str) -> None:
+        manifest.write_text(
+            'release_formats = ["croissant"]\n'
+            + _source(
+                "open",
+                upstream.as_uri(),
+                redistribute=True,
+                extra='format = "file"\ntable_fields = ['
+                '{ name = "year", type = "integer" }, '
+                f'{{ name = "ducks/ha", type = "number", description = "{description}" }}]\n',
+            ),
+            encoding="utf-8",
+        )
+
+    declare("Count")
+    assert [main(["fetch"]), main(["build"]), main(["validate"])] == [0, 0, 0]
+    processed = Path("data/processed")
+    package = processed / "datapackage.json"
+    assert (processed / filename).read_bytes() == original
+    (resource,) = json.loads(package.read_bytes())["resources"]
+    assert {key: resource[key] for key in ("type", "format", "mediatype", "schema")} == {
+        "type": "table",
+        "format": extension.lower(),
+        "mediatype": media_type,
+        "schema": {"fields": fields},
+    }
+    assert "encoding" not in resource
+
+    declare("Revised count")
+    assert main(["validate"]) == 1
+    assert _release(str(OUT)) == 1
+    assert f"describes an earlier build of data/processed/{filename}" in capsys.readouterr().out
+    declare("Count")
+
+    assert _release(str(OUT)) == 0
+    released = OUT / "datapackage.json"
+    (shipped,) = json.loads(released.read_bytes())["resources"]
+    assert shipped == resource | {"path": f"data/{filename}"}
+    assert (OUT / "data" / filename).read_bytes() == original
+    assert json.loads((OUT / "croissant.json").read_bytes())["recordSet"] == []
+    assert _release("--check", str(OUT)) == 0
+    released.write_bytes(released.read_bytes().replace(b"Count", b"Total"))
+    assert _release("--check", str(OUT)) == 1
+    assert "datapackage.json" in capsys.readouterr().out
+
+
 @pytest.mark.usefixtures("stand_ins")
 def test_a_restricted_source_never_reaches_the_release(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """With every format on, no file holds the restricted bytes, and only the RO-Crate names it, as excluded."""
