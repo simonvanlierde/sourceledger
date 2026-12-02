@@ -158,7 +158,8 @@ including non-CSV files, must belong to a source or be the package descriptor.
   [exit codes](reference.md#options-output-and-exit-codes) the reference lists. JSON
   reports put errors in the document on stdout.
 - `src/sourceledger/sources.schema.json`: the JSON Schema for `sources.toml`, for editors.
-  A test checks that it accepts exactly what `load_manifest` accepts.
+  Tests check that it agrees with `load_manifest` on shape; rules that need the URL or
+  other entries, such as unique `table_fields` names, run only at load.
 - `docs/report.schema.json`: the JSON Schema of the `--json` reports, failures included.
   A test validates real output of each stage against it.
 - `src/sourceledger/__init__.py`: the public API, listed in `__all__`.
