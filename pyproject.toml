@@ -58,6 +58,7 @@ dev = [
   "pytest>=9.2.0",
   "pytest-codspeed>=5.0.3",
   "pytest-cov>=7.1.0",
+  "pytest-socket>=0.8.1",
   "roc-validator>=0.13.1",
   "ruff>=0.17.3",
   "ty>=0.0.93",
@@ -132,7 +133,7 @@ error-on-warning = false
 # failures, so a deprecation shows up in CI, not after the upgrade that removes it.
 [tool.pytest]
 minversion = "9.0"
-addopts = ["-ra", "--import-mode=importlib", "-m", "not live"]
+addopts = ["-ra", "--import-mode=importlib", "-m", "not live", "--allow-hosts=127.0.0.1,::1"]
 markers = ["live: calls a real external service; deselected unless run with -m live"]
 # The test modules import their shared helpers from tests/support.py.
 pythonpath = ["tests"]

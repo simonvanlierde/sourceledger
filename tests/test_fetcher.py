@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
+from pytest_socket import SocketConnectBlockedError
 from support import (
     _DATA,
     _SNAPSHOT,
@@ -50,6 +51,16 @@ from support import (
 from sourceledger import ledger
 from sourceledger import manifest as manifest_mod
 from sourceledger.cli import main
+
+
+def test_pytest_blocks_connections_outside_its_loopback_allowlist() -> None:
+    with socket.socket() as connection:
+        connection.settimeout(0.1)
+        with (
+            pytest.warns(UserWarning, match=r"A test tried to use socket\.socket\.connect\(\)"),
+            pytest.raises(SocketConnectBlockedError),
+        ):
+            connection.connect(("127.0.0.2", 1))
 
 
 @pytest.mark.usefixtures("upstream")
@@ -946,7 +957,7 @@ class _SavePageNow:
 
 @pytest.fixture(params=["fake", "fake-rate-limited", pytest.param("live", marks=pytest.mark.live)])
 def save_page_now(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Save Page Now: the fake on every run, the live service under `pytest -m live`."""
+    """Use the fake by default and the real service in the live contract job."""
     if request.param != "live":
         monkeypatch.setattr(fetcher_mod, "_open", _SavePageNow(rate_limited=request.param == "fake-rate-limited"))
     return request.param
