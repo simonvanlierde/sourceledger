@@ -78,11 +78,12 @@ Zensical serves `docs/assets/`, and `docs-overrides/main.html` holds the tags.
 
 - A new behaviour comes with a test. A bug fix comes with a test that fails without the
   fix.
-- The tests never touch the network. A local file or a local HTTP server stands in for
-  a publisher. A test that needs a real service is marked `live` and runs only with
-  `uv run pytest -m live`, which CI does weekly. Where a test stands in for a web service
-  (Save Page Now), a contract test runs against both the stand-in and the real service, so
-  the stand-in cannot drift unnoticed.
+- Use a local file or a loopback HTTP server in place of a publisher. In normal
+  tests, pytest-socket restricts `socket.socket.connect()` to `127.0.0.1` and `::1`.
+  It does not block DNS lookups or connections from subprocesses.
+- Tests that need a real service are marked `live`. The weekly CI job runs them with
+  `uv run pytest -m live --force-enable-socket`. The Save Page Now contract runs against
+  both the local server and the real service to catch changes in the real service.
 - The README's examples run as tests (`tests/test_docs.py`), so a change that breaks
   them fails.
 - `tests/golden/` holds the files a small dataset produces, byte for byte. A change to an
