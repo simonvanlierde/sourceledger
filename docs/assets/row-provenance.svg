@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="134" viewBox="0 0 440 134" role="img" aria-labelledby="title description">
+  <title id="title">From a downloaded file to a dataset row</title>
+  <desc id="description">In this fictional example, the 2023 CO₂ row has a value of 419.31 and carries the same checksum as the downloaded CSV. Only the start of the checksum is shown.</desc>
+  <rect width="440" height="134" rx="12" fill="#16213a"/>
+  <g fill="#25324d">
+    <rect x="12" y="12" width="148" height="110" rx="8"/>
+    <rect x="201" y="12" width="227" height="110" rx="8"/>
+  </g>
+  <g fill="#f3f5fa" font-family="system-ui, sans-serif" font-size="15" font-weight="600">
+    <text x="22" y="40">Source CSV</text>
+    <text x="211" y="40">Built dataset row</text>
+  </g>
+  <g fill="#c6d0e3" font-family="system-ui, sans-serif" font-size="13">
+    <text x="22" y="70">File checksum</text>
+    <text x="211" y="70">Year</text>
+    <text x="251" y="70">CO₂ (ppm)</text>
+    <text x="329" y="70">File checksum</text>
+  </g>
+  <g fill="#def68a">
+    <rect x="22" y="79" width="87" height="27" rx="4"/>
+    <rect x="329" y="79" width="87" height="27" rx="4"/>
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="13">
+    <text x="30" y="97" fill="#16213a">943000a3…</text>
+    <text x="211" y="97" fill="#f3f5fa">2023</text>
+    <text x="251" y="97" fill="#f3f5fa">419.31</text>
+    <text x="337" y="97" fill="#16213a">943000a3…</text>
+  </g>
+  <path d="M168 66h25m-6-6 6 6-6 6" fill="none" stroke="#f3f5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
