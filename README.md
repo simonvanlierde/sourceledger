@@ -131,9 +131,16 @@ See the [design decision](docs/decisions/0005-provenance-core.md).
 
 Ideas and requests are welcome as [issues](https://github.com/simonvanlierde/sourceledger/issues).
 
-## Contributing
+## Development
 
-[Set up a checkout and run the checks](.github/CONTRIBUTING.md#set-up-and-check).
+From a checkout, use [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/) to run the checks.
+
+```sh
+uv sync &&
+just check
+```
+
+See [Contributing](.github/CONTRIBUTING.md) for git hooks, tests and the docs build.
 See [governance](GOVERNANCE.md) for project decisions and [security](.github/SECURITY.md) to report a vulnerability.
 
 ## Citation
