@@ -1,5 +1,7 @@
 # sourceledger
 
+Build a dataset from published files and trace each row back to its download.
+
 [![python](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml/badge.svg)](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23460694.svg)](https://doi.org/10.5281/zenodo.23460694)
@@ -7,48 +9,33 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16545/badge)](https://www.bestpractices.dev/projects/16545)
 [![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/simonvanlierde/sourceledger)
 
-Build a dataset from published files and trace each row back to the exact download it came from.
-
-Suppose a publisher corrects last year's CO₂ figure without changing the download URL.
-Can you tell which version your table used? SourceLedger records a checksum (a fingerprint of
-the downloaded file) and writes it into each row it builds. When you fetch the revised file,
-`validate` flags tables built from the earlier download.
+If a publisher corrects a CO₂ figure at the same URL, fetch the file again.
+`sourceledger validate` tells you if your table still uses the old file.
+Each row carries a checksum that identifies the download it came from.
 
 ![The 2023 row in the built table carries the same checksum as the downloaded CSV.](docs/assets/row-provenance.svg)
 
-The [revision tutorial](docs/getting-started.md) uses this fictional source. Change the
-file and see what validation reports.
-
-Use the command line or [Python](docs/getting-started.md#in-python). SourceLedger reads CSV
-(including gzip), JSON and Excel, and can copy files such as rasters or archives unchanged.
-Already have a pipeline? [Record files from your downloader](docs/recipes.md#record-a-file-another-tool-downloaded)
-or [build with your own reader](docs/recipes.md#write-a-custom-reader).
+[Try the revision tutorial](docs/getting-started.md) with the fictional file shown here.
 
 ## Install
 
-SourceLedger needs Python 3.12 or later and runs on Linux, macOS and Windows.
-Install the command with [uv](https://docs.astral.sh/uv/), a Python package manager.
+Requires Python 3.12 or later on Linux, macOS or Windows. Install with [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv tool install sourceledger
 ```
 
-Without uv, use `pipx install sourceledger` or `pip install sourceledger`.
-To use the library in a Python project, run `uv add sourceledger`.
+Use `pipx install sourceledger` or `pip install sourceledger` without uv.
+For a Python project, run `uv add sourceledger`.
 
-| Extra | Adds | Install |
-| --- | --- | --- |
-| `xlsx` | Reading Excel files | `uv tool install 'sourceledger[xlsx]'` |
-| `parquet` | Writing Parquet outputs | `uv tool install 'sourceledger[parquet]'` |
-| `release` | Checking [RO-Crate](https://w3id.org/ro/crate/1.3) and [Croissant](https://docs.mlcommons.org/croissant/) release metadata | `uv tool install 'sourceledger[release]'` |
-
-To add an extra to a Python project, use its name in `uv add 'sourceledger[xlsx]'` or `pip install 'sourceledger[xlsx]'`.
-This README follows `main`, including [unreleased features](CHANGELOG.md#unreleased).
+The default install reads CSV (plain or gzip) and JSON. Use
+`uv tool install 'sourceledger[xlsx]'` for Excel. Substitute `parquet` to write Parquet
+or `release` to check [RO-Crate and Croissant metadata](docs/reference.md#release-formats).
+The same extras work with `uv add` and `pip install`.
 
 ## Quick start
 
-In a new directory, save the following as `sources.toml`. It lists one CO₂ source and its reuse terms.
-`sourceledger init` also writes a starter file.
+Save this as `sources.toml` in a new directory.
 
 ```toml
 [[source]]
@@ -62,7 +49,7 @@ license = "PDDL-1.0"
 redistribute = true
 ```
 
-From that directory, download the source, build the table and check that it matches the download.
+Run these commands in the same directory.
 
 ```sh
 sourceledger fetch &&
@@ -70,83 +57,67 @@ sourceledger build &&
 sourceledger validate
 ```
 
-Open `data/processed/co2.csv`. Match a row's `raw_sha256` value to the `sha256` in
-`data/fetches.jsonl` to find the URL and date of its download.
-`data/processed/datapackage.json` describes the table in [Data Package](https://datapackage.org/) format.
+Open `data/processed/co2.csv`. Each row includes the source URL, download date and
+`raw_sha256` checksum. Search for that checksum in `data/fetches.jsonl` to find the download in the log.
 
-When you're ready to share the dataset, make a release folder. You decide what the terms
-allow. SourceLedger lists sources marked `redistribute = false` as excluded in the
-release metadata and leaves their files out of the folder.
+### Share the dataset
+
+Check the source terms before publishing. The release leaves out files from sources marked
+`redistribute = false` and lists them as excluded in its metadata.
 
 ```sh
 sourceledger release release-v1 &&
 sourceledger release --check release-v1
 ```
 
-If someone sent you a release folder, use `sourceledger verify release-v1` to
-[check its files offline](docs/secure-use.md#check-a-dataset-you-downloaded).
-Use your folder's name in place of `release-v1`.
+Anyone with the folder can [check it offline](docs/secure-use.md#check-a-dataset-you-downloaded)
+with `sourceledger verify release-v1`. Replace `release-v1` with the folder's name.
 
 ### What to commit
 
-Commit `sources.toml` and `data/fetches.jsonl`. The log records your downloads without
-storing the data. In a fresh clone, run `fetch` before `build` and `validate`.
-Fetching again can get newer data from the same URL. Keep a copy of the exact source
-files if you need to rebuild an earlier release.
+Commit `sources.toml` and `data/fetches.jsonl`. Keep `data/raw/` and `data/processed/`
+out of git. A local build can contain files you can't redistribute.
 
-Keep `data/raw/` and `data/processed/` out of git. A local build can contain files
-you can't redistribute. [Check the reuse terms before you publish](docs/secure-use.md#check-redistribute-before-you-publish-raw-files).
+In a fresh clone, run `fetch` before `build`. Fetching again may get newer data from
+the same URL. To rebuild an old release, keep the exact source files, not just the log.
 
 ## Documentation
 
-[Read the documentation](https://simonvanlierde.com/sourceledger/) or start with your task.
+[Full documentation](https://simonvanlierde.com/sourceledger/)
 
-- [Share a source history](docs/reference.md#html-provenance-report). Generate an HTML report of the downloads behind the dataset.
-- [Match rows across versions](docs/recipes.md#compare-two-versions-by-row-key). Choose the keys and decide which differences matter.
-- [Compare two releases](docs/reference.md#comparing-releases). Find which files and excluded inputs changed.
-- [Look up a setting or command](docs/reference.md), including [options and exit codes](docs/reference.md#options-output-and-exit-codes).
-- [See what the checks prove](docs/assurance-case.md) and [where SourceLedger fits](docs/where-it-fits.md).
+- Use [Python](docs/getting-started.md#in-python), [keep your downloader](docs/recipes.md#record-a-file-another-tool-downloaded)
+  or [bring your own reader](docs/recipes.md#write-a-custom-reader).
+- [Match rows across versions](docs/recipes.md#compare-two-versions-by-row-key) or [compare releases](docs/reference.md#comparing-releases).
+- Look up [commands, manifest options and reports](docs/reference.md), or see [what SourceLedger checks](docs/assurance-case.md).
 
 ## Project status
 
 ### Stability
 
-Until 1.0, breaking changes come only in minor versions. They appear in the
-[changelog](CHANGELOG.md), with advance warning where practical. This covers `sourceledger`'s
-`__all__`, the manifest keys, the fetch records and log formats, and the commands, options,
-exit codes and `--json` reports.
+Until 1.0, breaking changes come only in minor versions. The [changelog](CHANGELOG.md)
+lists them, with advance warning where practical. This covers `sourceledger.__all__`, manifest
+keys, fetch record and log formats, CLI commands, options, exit codes and JSON reports.
 
 Older fetch logs stay readable. Version 0.4.0 cannot read a record written by `record()` or a
 record with `parameters`. If you downgrade to 0.4.0, run `fetch` again.
 
+This README follows `main`, including [unreleased changes](CHANGELOG.md#unreleased).
+
 ### Roadmap
 
-- An error class per kind of failure in the other stages, under `ValueError` and `OSError`,
-  once a caller needs to tell them apart. This will not break code that catches the base classes.
-- A review by [pyOpenSci](https://www.pyopensci.org) once the project has users besides
-  its own template.
-
-SourceLedger leaves templated, paginated and parallel downloads to other tools.
-See the [design decision](docs/decisions/0005-provenance-core.md).
-
-Ideas and requests are welcome as [issues](https://github.com/simonvanlierde/sourceledger/issues).
+See the [roadmap](docs/roadmap.md) or [open an issue](https://github.com/simonvanlierde/sourceledger/issues).
 
 ## Development
 
-From a checkout, use [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/) to run the checks.
+Run the checks from a checkout with uv and [just](https://just.systems/).
 
 ```sh
 uv sync &&
 just check
 ```
 
-See [Contributing](.github/CONTRIBUTING.md) for git hooks, tests and the docs build.
-See [governance](GOVERNANCE.md) for project decisions and [security](.github/SECURITY.md) to report a vulnerability.
+See [contributing](.github/CONTRIBUTING.md), [governance](GOVERNANCE.md) and [security](.github/SECURITY.md).
 
 ## Citation
 
-See [CITATION.cff](CITATION.cff) for how to cite SourceLedger.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+Cite SourceLedger using [CITATION.cff](CITATION.cff). [MIT license](LICENSE).
