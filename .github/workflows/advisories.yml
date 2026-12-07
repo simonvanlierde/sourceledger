@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: ${{ env.PREK_VERSION }}
           extra-args: zizmor --all-files
@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.9"
+          version: "0.13.10"
       - run: uv audit --locked --preview-features audit-command
 
   notify:
