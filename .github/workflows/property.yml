@@ -36,8 +36,9 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          python-version: "3.15"
           cache-dependency-glob: uv.lock
-          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          save-cache: false
           version: "0.13.10"
 
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
