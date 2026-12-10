@@ -8,8 +8,10 @@ import io
 import json
 import shutil
 import sys
+import time
 import zipfile
-from datetime import date, datetime
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from datetime import time as dt_time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -517,7 +519,7 @@ def test_cells_keep_false_dates_times_and_non_ascii_text() -> None:
     assert [
         builder_mod._cell(value)  # noqa: SLF001
         for value in (False, True, 3, 1.5, naive, date(2020, 1, 2), dt_time(1, 2), ["é"])
-    ] == ["false", "true", "3", "1.5", "2020-01-02T03:04:00", "2020-01-02", '"01:02:00"', '["é"]']
+    ] == ["false", "true", "3", "1.5", "2020-01-02T03:04:00", "2020-01-02", "01:02:00", '["é"]']
 
 
 def test_the_reader_needs_no_url_when_the_format_is_given() -> None:
@@ -899,3 +901,178 @@ def test_a_csv_output_ends_its_lines_in_crlf() -> None:
     out = Path("data/processed/example.csv").read_bytes()
     assert out.startswith(b"source_id,source_url,retrieved_at,vintage,raw_sha256,")
     assert out.count(b"\n") == out.count(b"\r\n") > 1
+
+
+_SHEET = (
+    '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    "{dimension}<sheetData>{rows}</sheetData></worksheet>"
+)
+
+
+def _crafted_xlsx(sheet: str) -> bytes:
+    """A minimal workbook whose one sheet is `sheet`, as XML a crafted file could hold and openpyxl would not write."""
+    rels = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts = {
+        "[Content_Types].xml": (
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'
+        ),
+        "_rels/.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{rels}/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+        ),
+        "xl/workbook.xml": (
+            '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            f'xmlns:r="{rels}"><sheets><sheet name="s" sheetId="1" r:id="rId1"/></sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{rels}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+        ),
+        "xl/worksheets/sheet1.xml": sheet,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in parts.items():
+            archive.writestr(name, text)
+    return buffer.getvalue()
+
+
+def _header(width: int) -> str:
+    from openpyxl.utils import get_column_letter  # noqa: PLC0415  # the xlsx extra is optional
+
+    cells = "".join(
+        f'<c r="{get_column_letter(c)}1" t="inlineStr"><is><t>c{c}</t></is></c>' for c in range(1, width + 1)
+    )
+    return f'<row r="1">{cells}</row>'
+
+
+def _sparse_xlsx() -> bytes:
+    """A real 1,000-column header, then rows that each fill only the last column: 4 M cells from 28 kB."""
+    rows = "".join(f'<row r="{r}"><c r="ALL{r}"><v>1</v></c></row>' for r in range(2, 4001))
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1000) + rows))
+
+
+def _wide_blank_xlsx() -> bytes:
+    """Rows of one empty cell in Excel's last column: openpyxl makes 16,384 cells for each."""
+    rows = "".join(f'<row r="{r}"><c r="XFD{r}" s="1"/></row>' for r in range(2, 4001))
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1) + rows))
+
+
+def _sparse_json() -> bytes:
+    """Each object a new key: 3,000 columns by 3,000 rows from 40 kB."""
+    return json.dumps([{f"k{n}": 1} for n in range(3000)]).encode()
+
+
+@pytest.mark.parametrize(
+    ("parser", "payload"),
+    [("xlsx", _sparse_xlsx), ("xlsx", _wide_blank_xlsx), ("json", _sparse_json)],
+    ids=["xlsx-sparse-rows", "xlsx-blank-cells", "json-sparse-keys"],
+)
+def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str, payload: Callable[[], bytes]) -> None:
+    """max_bytes caps what a file unpacks to; a sparse table could still hold thousands of cells per byte."""
+    if parser == "xlsx":
+        pytest.importorskip("openpyxl")
+    data = payload()
+    start = time.monotonic()
+    with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "):
+        builder_mod.parse_source({"id": "x", "format": parser}, data)
+    # Refused as it is read, not after the table is built: the old code took seconds and hundreds of MiB.
+    assert time.monotonic() - start < 2
+
+
+def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
+    """A sheet that claims columns A to XFD but fills only A reads as one column, quickly."""
+    pytest.importorskip("openpyxl")
+    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 4001))
+    payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD4000"/>', rows=_header(1) + rows))
+    start = time.monotonic()
+    columns, table = builder_mod.parse_xlsx({"id": "x"}, payload)
+    assert time.monotonic() - start < 2
+    assert (columns, len(table), table[0]) == (["c1"], 3999, {"c1": "1"})
+
+
+def test_an_excel_row_past_the_last_one_excel_has_is_refused() -> None:
+    """Rows between are read as empty, one at a time: a row number in the billions would take minutes."""
+    pytest.importorskip("openpyxl")
+    payload = _crafted_xlsx(
+        _SHEET.format(dimension="", rows=_header(1) + '<row r="1048577"><c r="A1048577"><v>1</v></c></row>')
+    )
+    with pytest.raises(ValueError, match=r"^x: row 1048577 is past Excel's last row, 1048576$"):
+        builder_mod.parse_xlsx({"id": "x"}, payload)
+
+
+def test_sparse_tables_of_ordinary_shape_still_build(tmp_path: Path) -> None:
+    """One cell in 50 filled, or records using 5 of 300 keys, stay well under the cell budget."""
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.active.append([f"c{n}" for n in range(50)])
+    for n in range(2000):
+        row: list[object] = [None] * 50
+        row[n % 50] = n
+        book.active.append(row)
+    path = tmp_path / "b.xlsx"
+    book.save(path)
+    columns, table = builder_mod.parse_xlsx({"id": "x"}, path.read_bytes())
+    assert (len(columns), len(table)) == (50, 2000)
+    records = [{f"key{(n * 5 + k) % 300}": n for k in range(5)} for n in range(2000)]
+    columns, table = builder_mod.parse_json({"id": "j"}, json.dumps(records).encode())
+    assert (len(columns), len(table)) == (300, 2000)
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (date(2024, 1, 2), "2024-01-02T00:00:00"),  # openpyxl reads every date cell as a datetime
+        (datetime(2024, 1, 2, 3, 4), "2024-01-02T03:04:00"),  # noqa: DTZ001  # Excel has no time zones
+        (dt_time(12, 30), "12:30:00"),
+        (timedelta(hours=36), "PT129600S"),
+        (timedelta(minutes=-90), "-PT5400S"),
+    ],
+)
+def test_excel_date_time_and_duration_cells_are_iso_8601(tmp_path: Path, value: object, text: str) -> None:
+    """Each as its ISO 8601 form, read back from a saved workbook with Excel's number format, never JSON-quoted."""
+    payload = _xlsx(tmp_path, ("when",), (value,))
+    assert builder_mod.parse_xlsx({"id": "x"}, payload) == (["when"], [{"when": text}])
+
+
+def test_a_fraction_of_a_second_keeps_its_digits() -> None:
+    assert builder_mod._cell(timedelta(seconds=1, microseconds=500)) == "PT1.0005S"  # noqa: SLF001
+
+
+def test_build_only_refuses_an_unreadable_package(upstream: Path, tmp_path: Path) -> None:
+    """Built over a damaged datapackage.json, a partial build would drop every source it did not build."""
+    other = upstream.with_name("b.csv")
+    other.write_text(FIXTURE, encoding="utf-8", newline="")
+    _two_sources(tmp_path, upstream.as_uri(), other.as_uri())
+    assert _run("fetch", "build") == [0, 0]
+    package = Path("data/processed/datapackage.json")
+    damaged = package.read_bytes()[:-20]
+    package.write_bytes(damaged)
+    with pytest.raises(
+        ValueError, match=r"^data/processed/datapackage\.json is not readable \(.*\); build every source"
+    ):
+        builder_mod.build(manifest_mod.load_manifest(), only=["a"])
+    assert package.read_bytes() == damaged
+    package.unlink()  # a first build of one source has no package yet
+    builder_mod.build(manifest_mod.load_manifest(), only=["a"])
+    assert [r["name"] for r in json.loads(package.read_bytes())["resources"]] == ["a"]
+
+
+@pytest.mark.usefixtures("upstream")
+def test_build_removes_temp_files_a_killed_build_left() -> None:
+    """Only the `.<name>.<random>.part` files build writes; build never runs beside another build."""
+    assert _run("fetch") == [0]
+    processed = OUT.parent
+    processed.mkdir(parents=True)
+    stale = processed / ".example.csv.abc123.part"
+    stale.write_bytes(b"half a table")
+    kept = processed / "notes.part"
+    kept.write_text("mine", encoding="utf-8")
+    assert _run("build") == [0]
+    assert not stale.exists()
+    assert kept.read_text(encoding="utf-8") == "mine"
