@@ -8,6 +8,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Fixed
+
+- The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
+
 ## [0.9.0] - 2026-12-02
 
 ### Upgrade notes
