@@ -67,15 +67,14 @@ def _last_by_id(written: list[ledger.FetchRecord]) -> dict[str, dict[str, object
 
 # No deadline where an example writes and fsyncs files: a slow CI disk is not a failure.
 @settings(deadline=None)
-@given(st.lists(_records, max_size=5), st.data())
+@given(st.lists(_records, max_size=5), st.sampled_from(["\n", "\r", "\r\n", "\f", "\u2028"]), st.data())
 def test_the_log_reads_back_what_was_appended_even_after_a_torn_line(
-    written: list[ledger.FetchRecord], data: st.DataObject
+    written: list[ledger.FetchRecord], separator: str, data: st.DataObject
 ) -> None:
     """A crash part-way through an append leaves a prefix of a line; reading skips it, the next append drops it."""
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "fetches.jsonl"
-        for record in written:
-            ledger._append(log, record)  # noqa: SLF001
+        log.write_bytes("".join(json.dumps(ledger.log_fields(record)) + separator for record in written).encode())
         torn = json.dumps(dataclasses.asdict(data.draw(_records)))
         with log.open("a", encoding="utf-8") as fh:
             fh.write(torn[: data.draw(st.integers(0, len(torn) - 1))])
@@ -268,15 +267,19 @@ def test_status_metadata_is_json_serializable(
     written=st.lists(_records, max_size=8),
     separator=st.sampled_from(["\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]),
     terminated=st.booleans(),
+    appended=_records,
 )
 def test_streamed_history_preserves_splitlines_records(
-    written: list[ledger.FetchRecord], separator: str, *, terminated: bool
+    written: list[ledger.FetchRecord], separator: str, appended: ledger.FetchRecord, *, terminated: bool
 ) -> None:
+    """The reader takes every str.splitlines separator, and an append keeps every record it reads."""
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "history.jsonl"
         text = separator.join(json.dumps(ledger.log_fields(record)) for record in written)
         log.write_bytes((text + (separator if terminated else "")).encode())
         assert ledger._last_records(log) == _last_by_id(written)  # noqa: SLF001
+        ledger._append(log, appended)  # noqa: SLF001
+        assert ledger._last_records(log) == _last_by_id([*written, appended])  # noqa: SLF001
 
 
 @settings(deadline=None, max_examples=50)
