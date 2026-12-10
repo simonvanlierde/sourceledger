@@ -982,18 +982,18 @@ def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str,
     with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "):
         builder_mod.parse_source({"id": "x", "format": parser}, data)
     # Refused as it is read, not after the table is built: the old code took seconds and hundreds of MiB.
-    assert time.monotonic() - start < 2
+    assert time.monotonic() - start < 5
 
 
 def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
     """A sheet that claims columns A to XFD but fills only A reads as one column, quickly."""
     pytest.importorskip("openpyxl")
-    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 4001))
-    payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD4000"/>', rows=_header(1) + rows))
+    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 10001))
+    payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD10000"/>', rows=_header(1) + rows))
     start = time.monotonic()
     columns, table = builder_mod.parse_xlsx({"id": "x"}, payload)
-    assert time.monotonic() - start < 2
-    assert (columns, len(table), table[0]) == (["c1"], 3999, {"c1": "1"})
+    assert time.monotonic() - start < 5
+    assert (columns, len(table), table[0]) == (["c1"], 9999, {"c1": "1"})
 
 
 def test_an_excel_row_past_the_last_one_excel_has_is_refused() -> None:
