@@ -847,8 +847,8 @@ def test_verify_needs_a_readable_package(
         "error: datapackage.json is missing\nhelp: pass the folder that holds the dataset's datapackage.json\n"
     )
     Path("datapackage.json").write_text("not json", encoding="utf-8", newline="")
-    assert main(["verify", "."]) == 3
-    assert capsys.readouterr().err.startswith("error: Expecting value")
+    assert main(["verify", "."]) == 1
+    assert "datapackage.json is not valid JSON: Expecting value" in capsys.readouterr().out
 
 
 @pytest.mark.usefixtures("upstream")

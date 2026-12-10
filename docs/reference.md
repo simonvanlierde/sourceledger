@@ -225,8 +225,10 @@ the other resources and their revisions. Dataset releases preserve this field.
 
 - `verify DIR` is for someone who downloaded a published dataset. It reads
   `DIR/datapackage.json` and checks that each file it lists exists, with the size and
-  SHA-256 it gives. It prints one line per problem and exits 1 if there are any. It needs
-  no `sources.toml` and no network.
+  SHA-256 it gives. When `DIR` has a `SHA256SUMS`, as `release` writes, it also checks every
+  file against it, so a file added after the release is a problem. Without one, it says it
+  checked only the files `datapackage.json` lists. It prints one line per problem and exits 1
+  if there are any. It needs no `sources.toml` and no network.
 
 ## Options, output and exit codes
 
@@ -429,8 +431,9 @@ refused release leaves nothing at `OUT_DIR`. A killed `release` leaves `.OUT_DIR
 it, and the next run refuses until you delete that folder. An `OUT_DIR` that already exists and
 is empty, such as a mounted volume, is kept and the files are moved into it.
 
-Above 100 files, `release` warns: Zenodo takes at most 100 files a record, so zip the folder
-yourself. `release` does not upload, and it writes no `.zenodo.json`, DataCite fields, dataset
+Zenodo keeps no folders, so a file-by-file upload loses `data/` and fails `verify`. Upload
+the release as one zip. `release` prints the command, which needs only Python:
+`python -m zipfile -c OUT_DIR.zip OUT_DIR`. `release` does not upload, and it writes no `.zenodo.json`, DataCite fields, dataset
 card or licence files.
 
 In Python, `release()` returns the fields of the `--json` report. It raises `ReleaseError`, a

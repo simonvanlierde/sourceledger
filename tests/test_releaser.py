@@ -6,7 +6,6 @@ import hashlib
 import importlib
 import importlib.util
 import json
-import logging
 import os
 import shutil
 import subprocess
@@ -963,22 +962,23 @@ def test_release_refuses_a_build_that_does_not_validate(capsys: pytest.CaptureFi
 
 
 @pytest.mark.usefixtures("project")
-def test_release_warns_above_zenodos_file_limit(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr(releaser, "_ZENODO_FILES", 3)
-    assert _release(str(OUT), "--dry-run") == 0
-    assert caplog.messages == []
-    monkeypatch.setattr(releaser, "_ZENODO_FILES", 2)
-    with caplog.at_level(logging.WARNING):
-        assert _release(str(OUT)) == 0
-    assert caplog.messages == ["the release has 3 files; Zenodo takes at most 2, so zip them first"]
-    assert sorted(_all_files(OUT)) == ["SHA256SUMS", "data/open.csv", "datapackage.json"]
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+def test_release_ends_with_the_zip_command(dry_run: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Zenodo keeps no folders, so every release says how to upload it as one zip, and that zip verifies."""
+    capsys.readouterr()
+    assert _release(str(OUT), *dry_run) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "upload it as one zip: python -m zipfile -c release.zip release"
+    if dry_run:
+        return
+    command = [sys.executable, "-m", "zipfile"]
+    subprocess.run([*command, "-c", "release.zip", "release"], check=True)  # noqa: S603  # this interpreter
+    subprocess.run([*command, "-e", "release.zip", "got"], check=True)  # noqa: S603  # this interpreter
+    assert report_mod.verify(Path("got/release")) == []
 
 
 def test_the_limits_are_the_documented_ones() -> None:
-    """The tests above patch both limits, so only this pins the 100 files and 10 minutes the docs promise."""
-    assert (releaser._ZENODO_FILES, releaser._TIMEOUT_S) == (100, 600)  # noqa: SLF001
+    """A test above patches the time limit, so only this pins the 10 minutes the docs promise."""
+    assert releaser._TIMEOUT_S == 600  # noqa: SLF001
 
 
 def test_a_table_source_that_is_restricted_stays_out_too(project: Path) -> None:
@@ -1707,7 +1707,10 @@ def test_verify_reads_the_package_only_from_a_regular_file(released: Path, capsy
     package = released / "datapackage.json"
     package.unlink()
     os.mkfifo(package)
-    assert report_mod.verify(released) == ["release/datapackage.json is not a regular file"]
+    assert report_mod.verify(released) == [
+        "release/datapackage.json is not a regular file",
+        "release/datapackage.json is listed in SHA256SUMS but missing",
+    ]
     package.unlink()
     package.symlink_to("/dev/zero")
     capsys.readouterr()
@@ -1934,3 +1937,79 @@ def test_max_bytes_bounds_copies_not_a_cache_file_that_is_only_hashed(
     copying = {**cached, "redistribute": True}
     with pytest.raises(ValueError, match=f"exceeds {len(SECRET) // 4} bytes"):
         sourceledger.record(copying, cache, raw=raw, log=raw / "fetches.jsonl")
+
+
+def _append(path: Path, data: bytes) -> None:
+    with path.open("ab") as fh:
+        fh.write(data)
+
+
+# A received folder changed after `release`, and what `verify` must say about it. Names are under OUT.
+_TAMPERED: dict[str, tuple[Callable[[], object], list[str]]] = {
+    "untouched": (lambda: None, []),
+    "restricted raw file in data/": (
+        lambda: shutil.copy(Path("data/raw/secret.bin"), OUT / "data"),
+        ["release/data/secret.bin is not listed in SHA256SUMS"],
+    ),
+    "restricted raw file at the root": (
+        lambda: shutil.copy(Path("data/raw/secret.bin"), OUT),
+        ["release/secret.bin is not listed in SHA256SUMS"],
+    ),
+    "extra readme": (
+        lambda: (OUT / "README.txt").write_text("hi\n", encoding="utf-8"),
+        ["release/README.txt is not listed in SHA256SUMS"],
+    ),
+    "junk line in SHA256SUMS": (
+        lambda: _append(OUT / "SHA256SUMS", b"junk\n"),
+        ["release/SHA256SUMS: line 3 is not `<sha256> *<path>`"],
+    ),
+    "resources emptied": (
+        lambda: (OUT / "datapackage.json").write_text('{"resources": []}', encoding="utf-8"),
+        ["release/datapackage.json does not match its SHA-256 in SHA256SUMS"],
+    ),
+    "byte appended to the package": (
+        lambda: _append(OUT / "datapackage.json", b"x"),
+        [
+            "release/datapackage.json is not valid JSON: Extra data",
+            "release/datapackage.json does not match its SHA-256 in SHA256SUMS",
+        ],
+    ),
+    "SHA256SUMS deleted": ((OUT / "SHA256SUMS").unlink, []),
+}
+
+
+@pytest.mark.usefixtures("project")
+@pytest.mark.parametrize("case", _TAMPERED)
+def test_verify_finds_a_received_folder_changed_after_release(case: str) -> None:
+    """Every file `release` did not write, and every change to SHA256SUMS or the package, is a problem."""
+    assert _release(str(OUT)) == 0
+    tamper, expected = _TAMPERED[case]
+    tamper()
+    problems = report_mod.verify(OUT)
+    assert len(problems) == len(expected), problems
+    assert all(p.startswith(e) for p, e in zip(problems, expected, strict=True)), problems
+
+
+@pytest.mark.usefixtures("project")
+def test_verify_says_when_there_is_no_sha256sums(capsys: pytest.CaptureFixture[str]) -> None:
+    """A folder without SHA256SUMS passes on its package alone, and the text says so; the JSON has no new field."""
+    assert _release(str(OUT)) == 0
+    capsys.readouterr()
+    assert main(["verify", str(OUT)]) == 0
+    assert capsys.readouterr().out == "0 problems\n"
+    (OUT / "SHA256SUMS").unlink()
+    assert main(["verify", str(OUT)]) == 0
+    assert capsys.readouterr().out == "no SHA256SUMS: checked only the files datapackage.json lists\n0 problems\n"
+    assert main(["verify", str(OUT), "--json"]) == 0
+    assert _json(capsys).keys() == {"schema_version", "stage", "problems"}
+
+
+def test_verify_reports_a_package_nested_too_deeply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The depth the JSON decoder reaches before RecursionError depends on the machine, so raise it directly."""
+    (tmp_path / "datapackage.json").write_text("[]", encoding="utf-8")
+
+    def deep(*_args: object, **_kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(report_mod.json, "loads", deep)
+    assert report_mod.verify(tmp_path) == [f"{tmp_path.as_posix()}/datapackage.json is nested too deeply"]

@@ -118,14 +118,21 @@ from several sources can still hold their values, so check the terms for those t
 
 ## Check a dataset you downloaded
 
-`sourceledger verify DIR` checks each file a published `datapackage.json` lists against
-the size and SHA-256 it gives. It needs no network, no manifest and no log. It refuses a
-path that leads out of the folder, including through a symlink.
+Unzip the archive first: `python -m zipfile -e release-v1.zip .`.
 
-`sourceledger release --check DIR` also checks a received folder, but it is not offline. The
-RO-Crate validator fetches the `@context` that `ro-crate-metadata.json` names, so the
-folder's author chooses which addresses it requests. Run it on a folder you do not trust only
-where that is acceptable.
+`sourceledger verify DIR` checks each file a published `datapackage.json` lists against
+the size and SHA-256 it gives. When the folder has a `SHA256SUMS`, it also checks every file
+against it, so a file added after the release, such as a restricted raw file, is a problem.
+It needs no network, no manifest and no log. It refuses a path that leads out of the folder,
+including through a symlink. `sha256sum -c SHA256SUMS` checks the same sums without
+sourceledger.
+
+`sourceledger release --check DIR` also checks a received folder, but it is not offline. Both
+metadata validators fetch or open what the folder's metadata names: the RO-Crate validator
+fetches the `@context` in `ro-crate-metadata.json`, and the Croissant validator follows an
+`@context` or `@import` in `croissant.json`, a local file included. So the folder's author
+chooses which addresses and files they read. On a folder you do not trust, use `verify` or
+`sha256sum -c`.
 
 ## Check a sourceledger release
 

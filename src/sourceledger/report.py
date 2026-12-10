@@ -318,6 +318,10 @@ def attribution(sources: list[Source]) -> list[str]:
 RECEIVED_MAX_BYTES = 64 * 1024 * 1024
 
 
+# A SHA256SUMS line is about 100 bytes, so under RECEIVED_MAX_BYTES it lists over half a million files.
+SUMS = "SHA256SUMS"
+
+
 def read_received(path: Path) -> bytes:
     """The bytes of a metadata file in someone else's folder; ValueError when it is not a regular file of bounded size.
 
@@ -332,30 +336,67 @@ def read_received(path: Path) -> bytes:
     return data
 
 
+def _files(folder: Path) -> list[str]:
+    """Every file under `folder` but SHA256SUMS, as sorted paths with `/`."""
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / SUMS)
+
+
+def _sums_problems(folder: Path) -> list[str]:
+    """Whether SHA256SUMS lists every other file in `folder`, each with its current SHA-256."""
+    path = folder / SUMS
+    try:
+        text = read_received(path).decode()
+    except FileNotFoundError:
+        return [f"{path.as_posix()} is missing"]
+    except UnicodeDecodeError:
+        return [f"{path.as_posix()} is not UTF-8 text"]
+    except ValueError as refused:
+        return [str(refused)]
+    problems, listed = [], set()
+    for number, line in enumerate(text.splitlines(), 1):
+        match = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
+        if not match:
+            problems.append(f"{path.as_posix()}: line {number} is not `<sha256> *<path>`")
+            continue
+        digest, name = match.groups()
+        name = re.sub(r"^(?:\./)+", "", name)  # as `find . -exec sha256sum` writes it
+        listed.add(name)
+        file = folder / name
+        if leaves_folder(name) or not file.resolve().is_relative_to(folder.resolve()):
+            problems.append(f"{path.as_posix()}: {name!r} is not a file in {folder.as_posix()}")
+        elif not file.is_file():
+            problems.append(f"{file.as_posix()} is listed in {SUMS} but missing")
+        elif _digest(file) != digest:
+            problems.append(f"{file.as_posix()} does not match its SHA-256 in {SUMS}")
+    problems += [
+        f"{(folder / name).as_posix()} is not listed in {SUMS}" for name in _files(folder) if name not in listed
+    ]
+    return problems
+
+
 def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -> list[str]:
     """Check a published dataset against its datapackage.json, offline, and return one string per problem.
 
     Each resource's file must be inside `folder` and match the `bytes` (when given) and the
-    `hash` (`sha256:<hex>`) the package lists. Raises OSError when the package is missing,
-    and ValueError when it is not JSON. The problems hold names from the folder as they are:
-    pass each through `printable` before it goes to a terminal.
+    `hash` (`sha256:<hex>`) the package lists. When the folder has a SHA256SUMS, as `release`
+    writes, every file in the folder must be listed there with its current SHA-256, so a file
+    added after the release is a problem; without one, only the listed files are checked.
+    Raises OSError when the package is missing; a package that is not JSON is a problem.
+    The problems hold names from the folder as they are: pass each through `printable` before
+    it goes to a terminal.
 
     With `external_inputs`, map each excluded source id to a local file to check against
     its published fingerprint. Without it, verify only the files shipped in the folder.
     """
-    path = folder / DATAPACKAGE
+    sums = _sums_problems(folder) if (folder / SUMS).exists() else []
     try:
-        data = read_received(path)
+        package = _read_package(folder / DATAPACKAGE)
     except ValueError as refused:
-        return [str(refused)]
-    package = json.loads(data.decode("utf-8"))
-    resources = package.get("resources") if isinstance(package, dict) else None
-    if not isinstance(resources, list):
-        return [f"{path.as_posix()} has no list of resources"]
-    problems = [problem for r in resources for problem in _file_problems(folder, r if isinstance(r, dict) else {})]
+        return [str(refused), *sums]
+    problems = [p for r in package["resources"] for p in _file_problems(folder, r if isinstance(r, dict) else {})]
     if external_inputs is not None:
         problems.extend(_excluded_input_problems(package.get("excluded_inputs", {}), external_inputs))
-    return problems
+    return problems + sums
 
 
 def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
@@ -674,9 +715,9 @@ def report(sources: list[Source], *, processed: Path = PROCESSED, log: Path = FE
     Expected input errors raise OSError or ValueError before any HTML is returned.
     Missing fetch records and stale or changed outputs are described in the report.
     """
-    package = json.loads((processed / DATAPACKAGE).read_text(encoding="utf-8"))
-    resources = package.get("resources") if isinstance(package, dict) else None
-    if not isinstance(resources, list) or not all(isinstance(r, dict) for r in resources):
+    package = _read_package(processed / DATAPACKAGE)
+    resources = package["resources"]
+    if not all(isinstance(r, dict) for r in resources):
         msg = "datapackage.json needs a list of resource objects; re-run build"
         raise ValueError(msg)
     for resource in resources:
