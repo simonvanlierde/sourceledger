@@ -63,7 +63,9 @@ It supports the stated behavior; it is not an independent security certification
   at the proxy. Initial manifest URLs may deliberately point to internal or local files.
 - **Resources:** DNS resolution and HTTP header parsing can exceed the fetch budget.
   The size cap is not a process-memory limit. JSON, Excel and custom readers can hold the
-  data and parsed rows in memory. Parquet writing and validation use row batches, but wide
+  data and parsed rows in memory. JSON and Excel tables may hold at most 8 cells per byte
+  the file unpacks to. A CSV output of short rows can be about 40 times its input, since
+  each row repeats the provenance columns. Parquet writing and validation use row batches, but wide
   rows, metadata and encoded dictionaries can still need substantial memory.
   See [download limits and retries](fetching.md) and [table output formats](reference.md#table-output-format).
 - **Writes:** Atomic replacement covers one file, not a whole fetch or build. A stopped

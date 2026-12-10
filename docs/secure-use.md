@@ -74,8 +74,13 @@ shown by `revisions`, but not refused.
 ## Limit what a download can cost
 
 - `max_bytes` caps each download, 200 MiB unless set. A gzipped file or an Excel
-  workbook is also refused when it unpacks past the cap, so a small file cannot expand
-  without limit.
+  workbook is also refused when it unpacks past the cap.
+- A JSON or Excel table may hold at most 8 cells per byte its file unpacks to, so a small,
+  sparse file cannot ask for a table of billions of cells. If such a file is expected,
+  read it with your own parser.
+- The cap limits the input, not the output. Every CSV output row repeats the five
+  provenance columns, so a table of short rows can build to about 40 times its raw size.
+  Parquet output stores those repeated values once per column chunk.
 - `fetch` refuses a symlink at `data/raw/.lock` or `data/fetches.jsonl`.
 - `timeout_s` caps the time for one source. It is not a hard limit; see
   [download limits and retries](fetching.md).

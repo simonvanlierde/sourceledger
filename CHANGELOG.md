@@ -8,6 +8,21 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its file, or an Excel row past 1,048,576. Ordinary tables stay far below this. If a real source hits the limit, read it with your own parser through `build(parse=...)`.
+
+### Changed
+
+- A small JSON or Excel file can no longer make `build` hold a table of billions of cells. A crafted 200 kB workbook used to take over a gigabyte of memory; it is now refused as it is read. See [limit what a download can cost](docs/secure-use.md#limit-what-a-download-can-cost).
+
+### Fixed
+
+- Excel time cells are written as `12:30:00` and duration cells as ISO 8601 durations such as `PT129600S`. Before, both came out wrapped in quote marks, as `"12:30:00"` and `"1 day, 12:00:00"`. Rebuild sources that have such cells.
+- An Excel sheet that declares more columns than it fills no longer pads every row to the declared width.
+- `build --only` refuses a damaged `datapackage.json` instead of replacing it with a package that lists only the rebuilt sources.
+- `build` removes the temp files a killed build left in `data/processed/`.
+
 ## [0.9.0] - 2026-12-02
 
 ### Upgrade notes

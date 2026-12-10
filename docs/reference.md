@@ -107,6 +107,8 @@ The Parquet extra uses PyArrow. Writing and validation process at most 10,000 ro
 Validation decodes every column, including ordinary data columns, to detect unreadable pages.
 Memory also depends on row width, file metadata and encoded column dictionaries; this is not a fixed byte cap.
 JSON, Excel and custom readers still hold their input and parsed rows in memory.
+A 94 MB JSON file of 1 million objects peaked at about 750 MB, and a 200,000-row workbook at 190 MB
+after 11 to 14 seconds. If a publisher offers CSV as well, fetch that for large tables.
 `read_output` yields one row at a time, so a large table is never held in memory; wrap it in `list()` to hold it all.
 It is a generator: a missing or unreadable file raises on the first `next()`, not at the call,
 and an iterator left unfinished keeps the file open, which on Windows blocks replacing the output.
