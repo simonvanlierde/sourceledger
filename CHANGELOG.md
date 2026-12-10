@@ -8,6 +8,20 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` for it in `sources.toml`. `fetch` now refuses such a page otherwise.
+
+### Changed
+
+- `fetch` refuses an HTML page served for a source that expects data, such as a login or maintenance page sent with status 200. The raw file and the fetch log stay as they were. See [Secure use](docs/secure-use.md#use-https).
+- A full disk or a raw folder you can't write to fails the fetch at once, instead of after 35 s of retries, and is no longer reported as a network failure.
+- Raw files, fetch records, built outputs and `datapackage.json` now get the usual mode for your umask, so others who share the project folder can read them. Raw files of `redistribute = false` sources stay readable only by you.
+
+### Fixed
+
+- Adding a record to a fetch log whose lines end in a carriage return (or another line break Python's `str.splitlines` knows) no longer deletes the earlier records.
+
 ## [0.9.0] - 2026-12-02
 
 ### Upgrade notes
