@@ -5,3 +5,5 @@
 ^https?://(localhost|127\.0\.0\.1)(:\d+)?(/|$)
 # npm answers link checkers with 403 Forbidden.
 ^https://www\.npmjs\.com/?$
+# CodSpeed answers link checkers with 429 Too Many Requests.
+^https://app\.codspeed\.io/
