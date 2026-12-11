@@ -157,7 +157,7 @@ def test_the_count_reads_problem_or_problems(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], resources: int, count: str
 ) -> None:
     listed = [{"name": f"x{i}", "path": f"x{i}.csv", "hash": "sha256:" + "0" * 64} for i in range(resources)]
-    (tmp_path / "datapackage.json").write_text(json.dumps({"resources": listed}))
+    (tmp_path / "datapackage.json").write_text(json.dumps({"resources": listed}), encoding="utf-8")
     assert main(["verify", str(tmp_path)]) == 1
     assert capsys.readouterr().out.splitlines()[-1] == count
 
@@ -176,7 +176,8 @@ def test_a_failed_json_run_reports_its_errors_and_exit_3(capsys: pytest.CaptureF
 
 def test_verify_json_lists_its_problems(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "datapackage.json").write_text(
-        json.dumps({"resources": [{"name": "x", "path": "x.csv", "bytes": 1, "hash": "sha256:" + "0" * 64}]})
+        json.dumps({"resources": [{"name": "x", "path": "x.csv", "bytes": 1, "hash": "sha256:" + "0" * 64}]}),
+        encoding="utf-8",
     )
     assert main(["verify", str(tmp_path), "--json"]) == 1
     report = json.loads(capsys.readouterr().out)

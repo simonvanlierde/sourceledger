@@ -59,3 +59,39 @@ def test_no_module_is_named_after_a_public_name() -> None:
 
 def test_the_manifest_knows_the_formats_build_reads() -> None:
     assert set(manifest._FORMATS) == set(builder_mod._PARSERS)  # noqa: SLF001
+
+
+# Where the mode and the encoding sit among the positional arguments.
+TEXT_CALLS = {"read_text": (None, 0), "write_text": (None, 1), "open": (0, 2)}
+
+
+def _missing_encoding(call: ast.Call) -> bool:
+    """A text read or write that leaves the encoding to the locale.
+
+    `open(path)` and `Path.open()` count; `os.open` and `opener.open(request)` don't: their
+    first argument is not a mode string.
+    """
+    func = call.func
+    if isinstance(func, ast.Name) and func.id == "open":
+        mode_at, encoding_at = 1, 3
+    elif isinstance(func, ast.Attribute) and func.attr in TEXT_CALLS:
+        mode_at, encoding_at = TEXT_CALLS[func.attr]
+    else:
+        return False
+    keywords = {keyword.arg: keyword.value for keyword in call.keywords}
+    if "encoding" in keywords or None in keywords or len(call.args) > encoding_at:
+        return False
+    if mode_at is None:
+        return True
+    mode = keywords.get("mode", call.args[mode_at] if len(call.args) > mode_at else ast.Constant("r"))
+    return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and "b" not in mode.value
+
+
+@pytest.mark.parametrize(
+    "path", sorted([*SRC.rglob("*.py"), *Path(__file__).parent.rglob("*.py")]), ids=lambda p: p.name
+)
+def test_text_files_are_opened_as_utf_8(path: Path) -> None:
+    """Windows on Python 3.14 decodes text in the locale code page (cp1252) unless told otherwise."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    missing = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and _missing_encoding(node)]
+    assert not missing, f"{path.name}: no encoding= at lines {missing}"

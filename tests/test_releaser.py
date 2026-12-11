@@ -1183,7 +1183,9 @@ def test_a_release_with_no_shareable_source_says_nothing_ships(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     secret_url = (project / "upstream" / "secret.bin").as_uri()
-    (project / "sources.toml").write_text(_source("secret", secret_url, redistribute=False, extra='format = "file"\n'))
+    (project / "sources.toml").write_text(
+        _source("secret", secret_url, redistribute=False, extra='format = "file"\n'), encoding="utf-8"
+    )
     Path("data/processed/open.csv").unlink()
     assert main(["build"]) == 0
     capsys.readouterr()

@@ -225,7 +225,9 @@ def test_timeout_values_are_positive_finite_numbers(*, value: float | bool | str
     encoded = json.dumps(value, ensure_ascii=False) if isinstance(value, str) else str(value).lower()
     with tempfile.TemporaryDirectory() as folder:
         manifest = Path(folder) / "sources.toml"
-        manifest.write_text(f'[[source]]\nid = "example"\nstatus = "unimplemented"\ntimeout_s = {encoded}\n')
+        manifest.write_text(
+            f'[[source]]\nid = "example"\nstatus = "unimplemented"\ntimeout_s = {encoded}\n', encoding="utf-8"
+        )
         valid = isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= sys.float_info.max
         if valid:
             assert manifest_mod.load_manifest(manifest)[0]["timeout_s"] == value
