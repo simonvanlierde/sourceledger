@@ -48,8 +48,9 @@ JSON input must be an array of objects. Numbers keep their spelling: `1e5` stays
 
 `validate` reports a missing `terms`, `terms_url`, `license` or `redistribute`. The other
 keys are checked when the manifest loads. Keys not listed here are kept for your own reader,
-unless one is close to a listed key, such as `sha265` for `sha256`. That one is refused, with the key it is close to,
-because a misspelt `sha256` or `max_bytes` would leave the source unpinned or uncapped.
+unless one is close to an optional key, such as `sha265` for `sha256`. That one is refused, with the key it is close to,
+because a misspelt `sha256` or `max_bytes` would leave the source unpinned or uncapped. Keys close to `id`, `url`,
+`status`, `name` or `reason`, such as `uid` or `urls`, are kept: a misspelt required key is refused as missing.
 
 For checks in an editor with a TOML language server (Tombi, Taplo), put this line at the
 top of `sources.toml`. `init` writes it with the version you have installed in place of the

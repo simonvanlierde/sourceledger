@@ -136,6 +136,9 @@ _SOURCE_KEYS = frozenset(
         "vintage",
     }
 )
+# The keys a typo silently disables: a misspelt required key is refused as missing, a misspelt name
+# falls back to the id. Matching the short ones too would refuse a project's own uid, urls or rename.
+_NEAR_MISS_KEYS = _SOURCE_KEYS - {"id", "url", "status", "name", "reason"}
 # What Data Package v2 asks of a package name.
 _PACKAGE_NAME = re.compile(r"[a-z0-9._-]+")
 # The optional metadata files `release` writes when `release_formats` asks for them.
@@ -220,12 +223,12 @@ def _check_ids(ids: list[str]) -> None:
 
 
 def _check_keys(source: Source) -> None:
-    """Refuse an unknown key close to a known one, such as `sha265`: as typed, the source is silently unpinned.
+    """Refuse an unknown key close to an optional one, such as `sha265`: as typed, the source is silently unpinned.
 
     Other unknown keys are kept, for a project's own reader.
     """
     for key in sorted(source.keys() - _SOURCE_KEYS):
-        if close := difflib.get_close_matches(key.lower(), _SOURCE_KEYS, n=1, cutoff=0.8):
+        if close := difflib.get_close_matches(key.lower(), _NEAR_MISS_KEYS, n=1, cutoff=0.8):
             msg = f"{source['id']}: {key!r} is not a sources.toml key; did you mean {close[0]}?"
             raise ValueError(msg)
 

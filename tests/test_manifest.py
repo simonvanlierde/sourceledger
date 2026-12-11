@@ -113,7 +113,9 @@ def test_a_near_miss_source_key_is_refused(tmp_path: Path, key: str, hint: str) 
         manifest_mod.load_manifest(path)
 
 
-@pytest.mark.parametrize("key", ["column_map", "unit", "notes", "skip_rows", "doi"])
+@pytest.mark.parametrize(
+    "key", ["column_map", "unit", "notes", "skip_rows", "doi", "uid", "ids", "rename", "urls", "names", "stats"]
+)
 def test_a_projects_own_source_key_is_kept(tmp_path: Path, key: str) -> None:
     """Keys unlike any of sourceledger's are for a project's own reader (docs/reference.md)."""
     path = tmp_path / "sources.toml"

@@ -12,7 +12,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 - `sourceledger.load_manifest` and every stage now refuse a `sources.toml` with no `[[source]]`. If you start from `init`, uncomment its example source or add your own first.
 - `fetch --only ID` and `build --only ID` now exit 2 when `ID` is an unimplemented source, instead of doing nothing and exiting 0. In Python, `fetch` and `build` raise `ValueError`. Drop the id from `--only`, or set `status = "implemented"`.
-- A source key close to one sourceledger reads, such as `sha265` or `max_byte`, is now refused with the key it is close to. If your own reader uses such a key, rename it.
+- A source key close to an optional key sourceledger reads, such as `sha265` or `max_byte`, is now refused with the key it is close to. Keys close to `id`, `url`, `status`, `name` or `reason`, such as `uid` or `urls`, are still kept. If your own reader uses a refused key, rename it.
 - If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
 
 ### Changed

@@ -31,7 +31,7 @@
   "$defs": {
     "source": {
       "type": "object",
-      "description": "One input. Keys other than these are kept, for a project's own reader, unless one is a near miss of these, such as sha265.",
+      "description": "One input. Keys other than these are kept, for a project's own reader, unless one is a near miss of an optional key, such as sha265.",
       "required": ["id", "status"],
       "properties": {
         "id": {
