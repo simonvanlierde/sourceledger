@@ -1184,7 +1184,9 @@ def test_a_release_with_no_shareable_source_says_nothing_ships(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     secret_url = (project / "upstream" / "secret.bin").as_uri()
-    (project / "sources.toml").write_text(_source("secret", secret_url, redistribute=False, extra='format = "file"\n'))
+    (project / "sources.toml").write_text(
+        _source("secret", secret_url, redistribute=False, extra='format = "file"\n'), encoding="utf-8"
+    )
     Path("data/processed/open.csv").unlink()
     assert main(["build"]) == 0
     capsys.readouterr()
@@ -1305,6 +1307,21 @@ def test_release_writes_a_publisher_given_as_text_as_an_organization(project: Pa
         {**expected[0], "@id": ""},
         {**expected[2], "@id": ""},
     ]
+
+
+@pytest.mark.parametrize(
+    ("publisher", "expected"),
+    [
+        ("Duck Society", {"@type": "Organization", "name": "Duck Society"}),
+        ({"name": "C"}, {"@type": "Organization", "name": "C"}),
+        ({"@type": "Person", "name": "Ada"}, {"@type": "Person", "name": "Ada"}),
+        (None, None),
+        (["A"], ["A"]),
+    ],
+)
+def test_only_a_text_or_object_publisher_becomes_an_organization(publisher: object, expected: object) -> None:
+    """Only text and objects become an Organization; anything else is left for the validators to name."""
+    assert releaser._organization(publisher) == expected  # noqa: SLF001
 
 
 @pytest.mark.usefixtures("stand_ins")

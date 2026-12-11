@@ -7,6 +7,7 @@ import runpy
 import shlex
 import shutil
 import signal
+import subprocess
 import sys
 from datetime import date
 from importlib.metadata import version
@@ -165,10 +166,10 @@ def test_pudl_downstream_release_names_the_input_for_each_result(
 
 def test_the_website_revision_example_matches_the_pipeline(project: Path) -> None:
     """The browser's recorded example must agree with real fetch/build/validate results."""
-    example = json.loads((ROOT / "docs" / "_data" / "revision.json").read_text())
-    guide = (ROOT / "docs" / "getting-started.md").read_text()
+    example = json.loads((ROOT / "docs" / "_data" / "revision.json").read_text(encoding="utf-8"))
+    guide = (ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
     assert example["before_sha256"][:12] in guide
-    home = (ROOT / "docs" / "index.md").read_text()
+    home = (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
     assert example["before_sha256"] in home
     assert example["after_sha256"] in home
     assert example["problem"] in home
@@ -196,11 +197,11 @@ def test_the_publisher_revision_tutorial_runs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The tutorial creates its own input and manifest, then rebuilds after an edit."""
-    guide = (ROOT / "docs" / "getting-started.md").read_text()
+    guide = (ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     for heading in ("## Create a small source", "## Revise the publisher's file"):
         script = tmp_path / "example.py"
-        script.write_text(_block(guide, heading, "python"))
+        script.write_text(_block(guide, heading, "python"), encoding="utf-8")
         if "Revise" in heading:
             (tmp_path / "before.jsonl").write_bytes(Path("data/fetches.jsonl").read_bytes())
         runpy.run_path(str(script))
@@ -222,27 +223,92 @@ def test_the_publisher_revision_tutorial_runs(
     assert report_mod.verify(Path("release-v1")) == []
     capsys.readouterr()
     run_script = tmp_path / "run.py"
-    run_script.write_text(_block(guide, "## In Python", "python"))
+    run_script.write_text(_block(guide, "## In Python", "python"), encoding="utf-8")
     runpy.run_path(str(run_script))
     out_lines = capsys.readouterr().out.splitlines()
     assert out_lines[:2] == ["[]", "2022 417.06 b5e4e235da30"]
 
 
 def _shell(script: str) -> list[int]:
-    """Run a docs shell block's mkdir, cp and sourceledger lines in-process; the exit code of each."""
+    """Run a docs shell block's mkdir, cp, `python -m zipfile` and sourceledger commands in-process.
+
+    The exit code of each command; `&&` separates commands as a newline does, and `uvx` is dropped.
+    """
     codes = []
-    for line in script.splitlines():
-        command, *args = shlex.split(line)
+    for command_line in re.split(r"\s*&&\s*|\n", script.strip()):
+        command, *args = shlex.split(command_line.removeprefix("uvx "))
         if command == "mkdir":
             Path(*args).mkdir()
             codes.append(0)
         elif command == "cp":
             shutil.copy(*args)
             codes.append(0)
+        elif command == "python" and args[:2] == ["-m", "zipfile"]:
+            codes.append(subprocess.run([sys.executable, *args], check=False).returncode)  # noqa: S603  # a docs command
         else:
-            assert command == "sourceledger", line
+            assert command == "sourceledger", command_line
             codes.append(main(args))
     return codes
+
+
+def _hashes(text: str) -> str:
+    """`text` with each 12-digit hash prefix masked, since a release's hashes vary with its path and time."""
+    return re.sub(r"\b[0-9a-f]{12}\b", "<hash>", text)
+
+
+def test_the_check_a_dataset_page_matches_verify(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The recipient page's commands run on a real release, and each line it quotes is one verify prints."""
+    page = (ROOT / "docs" / "check-a-dataset.md").read_text(encoding="utf-8")
+    assert [main(["fetch"]), main(["build"]), main(["release", "release-v1"])] == [0, 0, 0]
+    assert _shell("python -m zipfile -c release-v1.zip release-v1") == [0]
+    shutil.rmtree("release-v1")
+    download, unzip = _block(page, "## Get the folder", "sh").strip().splitlines()
+    assert download.startswith("uvx zenodo_get 10.5281/zenodo.N")
+    assert _shell(unzip) == [0]
+    outputs = re.findall(r"```text \{[^}]*\}\n(.*?)```", page, re.DOTALL)
+    assert len(outputs) == 4
+    capsys.readouterr()
+    assert _shell(_block(page, "## Check the files", "sh")) == [0]
+    assert capsys.readouterr().out == outputs[0]
+    shutil.copytree("release-v1", "pristine")
+
+    for change, shown in zip(("tamper", "add", "flatten", "no sums"), [*outputs[1:], None], strict=True):
+        shutil.rmtree("release-v1")
+        shutil.copytree("pristine", "release-v1")
+        data = Path("release-v1/data")
+        if change == "tamper":
+            (data / "co2.csv").write_bytes((data / "co2.csv").read_bytes().replace(b"418.53", b"418.54"))
+        elif change == "add":
+            (data / "raw.csv").write_text(FIXTURE, encoding="utf-8")
+        elif change == "flatten":
+            (data / "co2.csv").rename("release-v1/co2.csv")
+        else:
+            Path("release-v1/SHA256SUMS").unlink()
+        assert main(["verify", "release-v1"]) == (0 if shown is None else 1)
+        printed = capsys.readouterr().out
+        if shown is None:
+            assert f"`{printed.splitlines()[0]}`" in page
+        else:
+            assert _hashes(printed) == _hashes(shown)
+
+    shutil.rmtree("release-v1")
+    shutil.copytree("pristine", "release-v1")
+    package = json.loads(Path("release-v1/datapackage.json").read_text(encoding="utf-8"))
+    assert all(resource["sources"] and resource["licenses"] for resource in package["resources"])
+    (project / "upstream" / "co2-annmean-mlo.csv").write_text(FIXTURE.replace("421.08", "421.09"), encoding="utf-8")
+    assert [main(["fetch"]), main(["build"]), main(["release", "release-v2"])] == [0, 0, 0]
+    capsys.readouterr()
+    assert _shell(_block(page, "## Compare two versions", "sh")) == [0, 0, 0]
+    example = re.search(r"`(changed co2: [^`]+)`", page)
+    assert example
+    assert _hashes(example.group(1)) in _hashes(capsys.readouterr().out)
+
+
+def test_the_old_recipient_anchor_still_exists() -> None:
+    """READMEs on PyPI and deposits link `secure-use.html#check-a-dataset-you-downloaded`."""
+    secure_use = (ROOT / "docs" / "secure-use.md").read_text(encoding="utf-8")
+    assert "\n## Check a dataset you downloaded\n" in secure_use
+    assert "(check-a-dataset.md)" in secure_use
 
 
 def test_every_recipe_is_python_that_parses() -> None:
@@ -301,7 +367,7 @@ def test_the_own_fetcher_recipe_records_each_file(tmp_path: Path, monkeypatch: p
 def test_project_stage_recipe_parses_before_loading(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    guide = (ROOT / "docs" / "recipes.md").read_text()
+    guide = (ROOT / "docs" / "recipes.md").read_text(encoding="utf-8")
     namespace = {}
     exec(_block(guide, "## Add a project-specific stage", "python"), namespace)  # noqa: S102
     calls = []

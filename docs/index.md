@@ -52,6 +52,8 @@ data/processed/co2.csv: rows come from an earlier fetch than co2.csv; re-run bui
 Follow the [complete example](getting-started.md), or review the
 [installation options](https://github.com/simonvanlierde/sourceledger#install).
 
+Received a dataset? [Check it offline](check-a-dataset.md).
+
 ## Use sourceledger in your project
 
 Use the [manifest and command reference](reference.md) for your own sources.
@@ -59,6 +61,5 @@ Use the [manifest and command reference](reference.md) for your own sources.
 If pooch, DVC, dlt or your own code already downloads your data, keep it and
 [record each file](recipes.md#record-a-file-another-tool-downloaded).
 For scripts and CI, [JSON reports](reference.md#json-reports) provide structured status and validation results.
-If you received a dataset, you can [verify its files offline](secure-use.md#check-a-dataset-you-downloaded).
 
 See [where sourceledger fits](where-it-fits.md) among other data tools before choosing it for your project.

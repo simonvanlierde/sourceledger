@@ -14,8 +14,8 @@ from sourceledger import align_rows, read_output
 def test_alignment_preserves_value_types_for_output_readers(tmp_path: Path):
     before = tmp_path / "before.csv"
     after = tmp_path / "after.csv"
-    before.write_text("id,value\na,1\n")
-    after.write_text("id,value\na,2\n")
+    before.write_text("id,value\na,1\n", encoding="utf-8")
+    after.write_text("id,value\na,2\n", encoding="utf-8")
     pairs = align_rows(read_output(before), read_output(after), keys=("id",))
     old, new = pairs[("a",)]
     assert_type(old, dict[str, str])

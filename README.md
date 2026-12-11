@@ -3,6 +3,8 @@
 Build a dataset from published files and trace each row back to its download.
 
 [![python](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml/badge.svg)](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml)
+[![codecov](https://codecov.io/gh/simonvanlierde/sourceledger/graph/badge.svg)](https://codecov.io/gh/simonvanlierde/sourceledger)
+[![PyPI](https://img.shields.io/pypi/v/sourceledger)](https://pypi.org/project/sourceledger/)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/simonvanlierde/sourceledger/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23460694.svg)](https://doi.org/10.5281/zenodo.23460694)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simonvanlierde/sourceledger/badge)](https://scorecard.dev/viewer/?uri=github.com/simonvanlierde/sourceledger)
@@ -74,7 +76,7 @@ sourceledger release release-v1 &&
 sourceledger release --check release-v1
 ```
 
-Anyone with the folder can [check it offline](https://simonvanlierde.com/sourceledger/secure-use.html#check-a-dataset-you-downloaded)
+Anyone with the folder can [check it offline](https://simonvanlierde.com/sourceledger/check-a-dataset.html)
 with `sourceledger verify release-v1`. Replace `release-v1` with the folder's name.
 
 ### What to commit
