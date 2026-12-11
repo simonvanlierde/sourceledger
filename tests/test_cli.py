@@ -484,20 +484,28 @@ def test_an_unexpected_error_exits_3_without_a_traceback(capsys: pytest.CaptureF
 
 
 @pytest.mark.usefixtures("project")
-def test_a_held_lock_has_help_whatever_the_cause(
+def test_a_held_lock_has_help(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def locked(*_: object, **__: object) -> list[ledger.FetchRecord]:
+        msg = "another fetch is already running in data/raw"
+        raise ledger.FetchBusyError(msg)
+
+    monkeypatch.setattr(cli, "fetch_sources", locked)
+    assert main(["fetch"]) == 3
+    assert capsys.readouterr().err.endswith("help: wait for the other fetch or record to finish, then run this again\n")
+
+
+@pytest.mark.usefixtures("project")
+def test_a_fetch_error_without_causes_prints_each_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for cause in (BlockingIOError, PermissionError):
+    """A FetchError built positionally, as code outside sourceledger does, still reports every line."""
 
-        def locked(*_: object, cause: type[OSError] = cause, **__: object) -> list[ledger.FetchRecord]:
-            msg = "another fetch is already running in data/raw"
-            raise OSError(msg) from cause()
+    def failing(*_: object, **__: object) -> list[ledger.FetchRecord]:
+        raise ledger.FetchError([], ["a: down", "b: gone"])
 
-        monkeypatch.setattr(cli, "fetch_sources", locked)
-        assert main(["fetch"]) == 3
-        assert capsys.readouterr().err.endswith(
-            "help: wait for the other fetch or record to finish, then run this again\n"
-        ), cause
+    monkeypatch.setattr(cli, "fetch_sources", failing)
+    assert main(["fetch"]) == 3
+    assert capsys.readouterr().err == "error: a: down\nerror: b: gone\n"
 
 
 @pytest.mark.usefixtures("project")

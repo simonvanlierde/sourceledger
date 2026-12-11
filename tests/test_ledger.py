@@ -232,7 +232,9 @@ def test_a_refused_fetch_leaves_temp_files_alone(capsys: pytest.CaptureFixture[s
 
 def test_fetch_error_reads_as_its_failures() -> None:
     """A library caller that prints the error sees one line per failed source."""
-    assert str(ledger.FetchError([], ["a: down", "b: gone"])) == "a: down\nb: gone"
+    error = ledger.FetchError([], ["a: down", "b: gone"])  # positional, as outside projects build it
+    assert str(error) == "a: down\nb: gone"
+    assert error.errors == []
 
 
 @pytest.mark.usefixtures("upstream")

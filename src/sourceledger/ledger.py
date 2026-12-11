@@ -103,10 +103,22 @@ def log_fields(record: FetchRecord) -> dict[str, Any]:
 class FetchError(OSError):
     """One or more sources failed to fetch. The others were fetched and recorded as usual."""
 
-    def __init__(self, records: list[FetchRecord], failures: list[str]) -> None:
+    def __init__(
+        self, records: list[FetchRecord], failures: list[str], *, errors: list[Exception] | None = None
+    ) -> None:
         super().__init__("\n".join(failures))
         self.records = records  # the sources that succeeded
         self.failures = failures  # one line per source that did not
+        self.errors = errors or []  # the exception behind each line of `failures`, in order, when given
+
+
+class PinMismatchError(ValueError):
+    """Downloaded bytes that hash to something other than the `sha256` the manifest pins."""
+
+    def __init__(self, source_id: str, digest: str) -> None:
+        super().__init__(f"{source_id}: downloaded bytes hash to {digest}, not the sha256 in sources.toml")
+        self.source_id = source_id
+        self.digest = digest  # what the downloaded bytes hash to
 
 
 class FetchBusyError(OSError):

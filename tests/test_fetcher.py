@@ -51,6 +51,7 @@ from support import (
     report_mod,
 )
 
+import sourceledger
 from sourceledger import ledger
 from sourceledger import manifest as manifest_mod
 from sourceledger.cli import main
@@ -252,8 +253,12 @@ def test_a_pin_is_compared_as_given_by_a_library_caller(upstream: Path, tmp_path
     digest = hashlib.sha256(FIXTURE.encode()).hexdigest()
     source = {"id": "example", "status": "implemented", "url": upstream.as_uri(), "sha256": digest.upper()}
     raw = tmp_path / "raw"
-    with pytest.raises(ledger.FetchError, match=r"not the sha256 in sources\.toml$"):
+    with pytest.raises(ledger.FetchError, match=r"not the sha256 in sources\.toml$") as caught:
         fetcher_mod.fetch([source], raw=raw, log=tmp_path / "log.jsonl")
+    [mismatch] = caught.value.errors
+    assert isinstance(mismatch, sourceledger.PinMismatchError)
+    assert (mismatch.source_id, mismatch.digest) == ("example", digest)
+    assert str(mismatch) == caught.value.failures[0]
     fetcher_mod.fetch([{**source, "sha256": digest}], raw=raw, log=tmp_path / "log.jsonl")
     with pytest.raises(ValueError, match=r"not the sha256 sources\.toml now pins; re-run fetch$"):
         ledger.verified(source, raw=raw)
