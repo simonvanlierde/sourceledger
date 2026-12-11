@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import shutil
 import sys
 import time
@@ -981,9 +982,9 @@ def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str,
     start = time.monotonic()
     with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "):
         builder_mod.parse_source({"id": "x", "format": parser}, data)
-    # Refused as it is read, not after the table is built. The bound leaves room for slow runners
-    # and mutation testing; the old code took seconds and hundreds of MiB.
-    assert time.monotonic() - start < 10
+    # Refused as it is read, not after the table is built: the old code took seconds and hundreds of MiB.
+    # Mutation testing traces every call, so its runs only check the refusal.
+    assert time.monotonic() - start < 10 or "MUTANT_UNDER_TEST" in os.environ
 
 
 def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
@@ -993,7 +994,7 @@ def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
     payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD10000"/>', rows=_header(1) + rows))
     start = time.monotonic()
     columns, table = builder_mod.parse_xlsx({"id": "x"}, payload)
-    assert time.monotonic() - start < 10
+    assert time.monotonic() - start < 10 or "MUTANT_UNDER_TEST" in os.environ
     assert (columns, len(table), table[0]) == (["c1"], 9999, {"c1": "1"})
 
 
