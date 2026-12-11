@@ -236,9 +236,9 @@ the other resources and their revisions. Dataset releases preserve this field.
   Finder, Explorer and Windows write when someone opens the folder: `.DS_Store`, `Thumbs.db`
   and `desktop.ini`, at any depth. A `._*` file can hold any bytes, so it is still a problem.
   Without `SHA256SUMS`, it says it checked only the files `datapackage.json` lists. It prints
-  one line per problem and exits 1 if there are any. When each missing file of `data/` sits at
-  the top of `DIR` instead, as after a file-by-file upload to Zenodo, it adds a hint to upload
-  the release as one zip. It needs no `sources.toml` and no network.
+  one line per problem and their count, and exits 1 if there are any. When `DIR` has no `data/`
+  folder and each missing file of `data/` sits at the top of `DIR` instead, as after a
+  file-by-file upload to Zenodo, it adds a `help:` line on stderr to upload the release as one zip. It needs no `sources.toml` and no network.
   [Check a dataset you received](check-a-dataset.md) walks a recipient through it.
 
 ## Options, output and exit codes

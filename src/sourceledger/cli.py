@@ -813,10 +813,11 @@ def _verify_stage(run: _Run) -> list[str]:
     if not has_sums(run.args.path):
         run.say(f"no {SUMS}: checked only the files {DATAPACKAGE} lists")
     _report_problems(run, problems)
-    if flattened(run.args.path):
-        run.say(
+    if not run.args.json and flattened(run.args.path):
+        print(
             "help: the missing files are at the top of the folder, not in data/, as a file-by-file upload leaves them; "
-            "upload the release as one zip"
+            "upload the release as one zip",
+            file=sys.stderr,
         )
     return problems
 
