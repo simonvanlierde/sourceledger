@@ -7,6 +7,7 @@ import runpy
 import shlex
 import shutil
 import signal
+import subprocess
 import sys
 from datetime import date
 from importlib.metadata import version
@@ -229,20 +230,86 @@ def test_the_publisher_revision_tutorial_runs(
 
 
 def _shell(script: str) -> list[int]:
-    """Run a docs shell block's mkdir, cp and sourceledger lines in-process; the exit code of each."""
+    """Run a docs shell block's mkdir, cp, `python -m zipfile` and sourceledger commands in-process.
+
+    The exit code of each command; `&&` separates commands on one line, and `uvx` is dropped.
+    """
     codes = []
-    for line in script.splitlines():
-        command, *args = shlex.split(line)
+    for command_line in re.split(r"\n| && ", script.strip()):
+        command, *args = shlex.split(command_line.removeprefix("uvx "))
         if command == "mkdir":
             Path(*args).mkdir()
             codes.append(0)
         elif command == "cp":
             shutil.copy(*args)
             codes.append(0)
+        elif command == "python" and args[:2] == ["-m", "zipfile"]:
+            codes.append(subprocess.run([sys.executable, *args], check=False).returncode)  # noqa: S603  # a docs command
         else:
-            assert command == "sourceledger", line
+            assert command == "sourceledger", command_line
             codes.append(main(args))
     return codes
+
+
+def _hashes(text: str) -> str:
+    """`text` with each 12-digit hash prefix masked, since a release's hashes vary with its path and time."""
+    return re.sub(r"\b[0-9a-f]{12}\b", "<hash>", text)
+
+
+def test_the_check_a_dataset_page_matches_verify(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The recipient page's commands run on a real release, and each line it quotes is one verify prints."""
+    page = (ROOT / "docs" / "check-a-dataset.md").read_text(encoding="utf-8")
+    assert [main(["fetch"]), main(["build"]), main(["release", "release-v1"])] == [0, 0, 0]
+    assert _shell("python -m zipfile -c release-v1.zip release-v1") == [0]
+    shutil.rmtree("release-v1")
+    download, unzip = _block(page, "## Get the folder", "sh").strip().splitlines()
+    assert download.startswith("uvx zenodo_get 10.5281/zenodo.N")
+    assert _shell(unzip) == [0]
+    capsys.readouterr()
+    assert _shell(_block(page, "## Check the files", "sh")) == [0]
+    assert capsys.readouterr().out == _block(page, "## What a pass looks like", "text")
+    shutil.copytree("release-v1", "pristine")
+
+    printed = set()
+    for change in ("tamper", "add", "flatten", "no sums"):
+        shutil.rmtree("release-v1")
+        shutil.copytree("pristine", "release-v1")
+        data = Path("release-v1/data")
+        if change == "tamper":
+            (data / "co2.csv").write_bytes((data / "co2.csv").read_bytes().replace(b"418.53", b"418.54"))
+        elif change == "add":
+            (data / "raw.csv").write_text(FIXTURE, encoding="utf-8")
+        elif change == "flatten":
+            (data / "co2.csv").rename("release-v1/co2.csv")
+        else:
+            Path("release-v1/SHA256SUMS").unlink()
+        assert main(["verify", "release-v1"]) == (0 if change == "no sums" else 1)
+        printed |= {_hashes(line) for line in capsys.readouterr().out.splitlines()}
+    table = page.split("\n## What a problem means\n", 1)[1].split("\n## ", 1)[0]
+    quoted = re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)
+    assert len(quoted) == 4
+    assert {_hashes(line) for line in quoted} <= printed
+    assert "`no SHA256SUMS: checked only the files datapackage.json lists`" in page
+    assert "no SHA256SUMS: checked only the files datapackage.json lists" in printed
+
+    shutil.rmtree("release-v1")
+    shutil.copytree("pristine", "release-v1")
+    package = json.loads(Path("release-v1/datapackage.json").read_text(encoding="utf-8"))
+    assert all(resource["sources"] and resource["licenses"] for resource in package["resources"])
+    (project / "upstream" / "co2-annmean-mlo.csv").write_text(FIXTURE.replace("421.08", "421.09"), encoding="utf-8")
+    assert [main(["fetch"]), main(["build"]), main(["release", "release-v2"])] == [0, 0, 0]
+    capsys.readouterr()
+    assert _shell(_block(page, "## Compare two versions", "sh")) == [0, 0, 0]
+    example = re.search(r"`(changed co2: [^`]+)`", page)
+    assert example
+    assert _hashes(example.group(1)) in _hashes(capsys.readouterr().out)
+
+
+def test_the_old_recipient_anchor_still_exists() -> None:
+    """READMEs on PyPI and deposits link `secure-use.html#check-a-dataset-you-downloaded`."""
+    secure_use = (ROOT / "docs" / "secure-use.md").read_text(encoding="utf-8")
+    assert "\n## Check a dataset you downloaded\n" in secure_use
+    assert "(check-a-dataset.md)" in secure_use
 
 
 def test_every_recipe_is_python_that_parses() -> None:
