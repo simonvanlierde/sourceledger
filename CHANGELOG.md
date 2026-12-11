@@ -13,10 +13,12 @@ a breaking change comes only in a minor version (see Stability in the README).
 - `sourceledger.load_manifest` and every stage now refuse a `sources.toml` with no `[[source]]`. If you start from `init`, uncomment its example source or add your own first.
 - `fetch --only ID` and `build --only ID` now exit 2 when `ID` is an unimplemented source, instead of doing nothing and exiting 0. In Python, `fetch` and `build` raise `ValueError`. Drop the id from `--only`, or set `status = "implemented"`.
 - A source key close to an optional key sourceledger reads, such as `sha265` or `max_byte`, is now refused with the key it is close to. Keys close to `id`, `url`, `status`, `name` or `reason`, such as `uid` or `urls`, are still kept. If your own reader uses a refused key, rename it.
+- `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
 - If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
 
 ### Changed
 
+- A small JSON or Excel file can no longer ask `build` for a huge table, even when padded with data that packs to almost nothing. A crafted 200 kB workbook used to take over a gigabyte of memory, and a 53 kB workbook holding one 50 MiB shared string built a 1 GB CSV file. Both are now refused before their table is written. See [limit what a download can cost](docs/secure-use.md#limit-what-a-download-can-cost).
 - `fetch` refuses an HTML page served for a source that expects data, such as a login or maintenance page sent with status 200. The raw file and the fetch log stay as they were. See [Secure use](docs/secure-use.md#use-https).
 - A full disk, a raw folder you can't write to or one that is gone, or a file name too long for the disk fails the fetch at once, instead of after 35 s of retries, and is no longer reported as a network failure.
 - Raw files, fetch records, built outputs and `datapackage.json` now get the usual mode for your umask, so others who share the project folder can read them. The raw file and built output of a `redistribute = false` source stay readable only by you. A source switched to `redistribute = false` gets its raw file made private on the next `fetch`, even when the server sends nothing new.
@@ -32,6 +34,9 @@ a breaking change comes only in a minor version (see Stability in the README).
 - Command output to a full disk, as in `sourceledger status > /dev/full`, prints one error line and exits 3 instead of a traceback and exit 120, however long the output. On Windows, a reader that closes the pipe early no longer causes a traceback. A closed stdout (`>&-`) no longer exits 1 with a traceback, and with stderr closed (`2>&-`) errors no longer go to stdout.
 - An unknown top-level key in a manifest passed with `--manifest` names that file, not `sources.toml`.
 - `init --help` says `--manifest` is where the starter is written, and the missing-terms problem says that `terms` and `terms_url` are both needed.
+- Excel time cells are written as `12:30:00` and duration cells as ISO 8601 durations such as `PT129600S`. Before, both came out wrapped in quote marks, as `"12:30:00"` and `"1 day, 12:00:00"`. Rebuild sources that have such cells.
+- An Excel sheet that declares more columns than it fills no longer pads every row to the declared width.
+- `build --only` refuses a damaged `datapackage.json` instead of replacing it with a package that lists only the rebuilt sources.
 - Adding a record to a fetch log whose lines end in a carriage return (or another line break Python's `str.splitlines` knows) no longer deletes the earlier records.
 - The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
 - Code strings and constants on the docs site now meet 4.5:1 contrast in light mode.
