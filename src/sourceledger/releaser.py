@@ -279,8 +279,8 @@ def _part_folder(out_dir: Path) -> Path:
 
 def _split(sources: list[Source]) -> tuple[list[Source], list[Source]]:
     """The implemented sources to ship, whose `redistribute` is exactly true, and those to leave out."""
-    shipped = [s for s in implemented(sources) if s.get("redistribute") is True]
-    return shipped, [s for s in implemented(sources) if s not in shipped]
+    runs = implemented(sources)
+    return [s for s in runs if s.get("redistribute") is True], [s for s in runs if s.get("redistribute") is not True]
 
 
 def _buildable_sources(sources: list[Source], external: Mapping[str, Path], processed: Path) -> list[Source]:

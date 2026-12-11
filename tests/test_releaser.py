@@ -194,6 +194,17 @@ def test_a_declared_file_table_survives_build_validation_and_release(
 
 
 @pytest.mark.usefixtures("stand_ins")
+def test_only_an_exact_true_ships_and_only_implemented_sources_are_split() -> None:
+    """Truthy values that are not `true` stay out; planned sources are in neither list; order is kept."""
+    values: list[object] = [True, False, "true", 1, None, True]
+    sources = [{"id": f"s{n}", "status": "implemented", "redistribute": v} for n, v in enumerate(values)]
+    sources.insert(2, {"id": "planned", "status": "planned", "redistribute": True})
+    del sources[-2]["redistribute"]
+    shipped, excluded = releaser._split(sources)  # noqa: SLF001
+    assert [s["id"] for s in shipped] == ["s0", "s5"]
+    assert [s["id"] for s in excluded] == ["s1", "s2", "s3", "s4"]
+
+
 def test_a_restricted_source_never_reaches_the_release(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """With every format on, no file holds the restricted bytes, and only the RO-Crate names it, as excluded."""
     _write_manifest(project, formats='"ro-crate", "croissant"')
