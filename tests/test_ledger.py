@@ -24,6 +24,7 @@ from support import (
     RAW,
     TERMS,
     WHEN,
+    _http_error,
     _lines,
     _manifest,
     _peak,
@@ -891,23 +892,45 @@ def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Windows has no group or other permission bits")
+@pytest.mark.parametrize("output", ["csv", "parquet", "file"])
 @pytest.mark.parametrize("redistribute", ["true", "false"])
 @pytest.mark.usefixtures("upstream")
-def test_written_files_follow_the_umask_except_restricted_raw_bytes(redistribute: str, umask: int) -> None:
-    """Colleagues sharing a project folder can read its outputs; bytes that may not be passed on stay private."""
+def test_written_files_follow_the_umask_except_restricted_bytes(redistribute: str, output: str, umask: int) -> None:
+    """Colleagues sharing a project folder can read its outputs; bytes that may not be passed on stay private.
+
+    The raw file and the processed copy or table of a restricted source hold its bytes; sidecars and
+    datapackage.json hold only metadata.
+    """
     manifest = Path("sources.toml")
-    manifest.write_text(
-        manifest.read_text(encoding="utf-8").replace("redistribute = true", f"redistribute = {redistribute}"),
-        encoding="utf-8",
-    )
+    terms = f"redistribute = {redistribute}" + ('\nformat = "file"' if output == "file" else "")
+    text = manifest.read_text(encoding="utf-8").replace("redistribute = true", terms)
+    if output == "parquet":
+        text = f'output_format = "parquet"\n{text}'
+    manifest.write_text(text, encoding="utf-8")
     assert main(["fetch"]) == 0
     assert main(["build"]) == 0
     shared = 0o666 & ~umask
     modes = {path.as_posix(): path.stat().st_mode & 0o777 for path in Path("data").rglob("*") if path.is_file()}
-    assert modes.pop(RAW.as_posix()) == (shared if redistribute == "true" else 0o600)
+    restricted = shared if redistribute == "true" else 0o600
+    built = "data/processed/example." + ("parquet" if output == "parquet" else "csv")
+    assert (modes.pop(RAW.as_posix()), modes.pop(built)) == (restricted, restricted)
     modes.pop("data/raw/.lock")
     assert modes == dict.fromkeys(modes, shared)
-    assert "data/processed/datapackage.json" in modes
+    assert {"data/processed/datapackage.json", "data/raw/example.csv.fetch.json"} <= modes.keys()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no group or other permission bits")
+@pytest.mark.usefixtures("upstream", "umask")
+def test_a_source_made_restricted_gets_a_private_raw_file_on_a_304(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The raw file written while the source was open is made private, though the server sends nothing new."""
+    _serve(monkeypatch, _Response(FIXTURE.encode(), ETag='"a"'), _http_error(304))
+    assert main(["fetch"]) == 0
+    assert RAW.stat().st_mode & 0o777 == 0o644
+    manifest = Path("sources.toml")
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(text.replace("redistribute = true", "redistribute = false"), encoding="utf-8")
+    assert main(["fetch"]) == 0
+    assert RAW.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])

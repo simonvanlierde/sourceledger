@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import dataclasses
 import errno
 import functools
@@ -9,6 +10,7 @@ import http.client
 import ipaddress
 import logging
 import os
+import re
 import socket
 import ssl
 import time
@@ -41,7 +43,7 @@ from sourceledger.ledger import (
     current_record,
     without_query,
 )
-from sourceledger.manifest import _BUDGET_S, FILE_FORMAT, Source, _vintage, implemented, select
+from sourceledger.manifest import _BUDGET_S, FILE_FORMAT, Source, _vintage, implemented, raw_name, select
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -72,12 +74,33 @@ _RETRIED = frozenset({429, 500, 502, 503, 504})
 _TRANSIENT = (OSError, http.client.HTTPException)
 
 
-# Errors from this machine's disk or permissions, such as a full disk: no retry fixes them.
-_LOCAL_ERRNOS = frozenset({errno.EACCES, errno.EPERM, errno.ENOSPC, errno.EROFS, errno.EFBIG, errno.EDQUOT})
+# Errors from this machine's disk, paths or permissions, such as a full disk or a removed raw folder:
+# no retry fixes them, and a socket never raises them (EIO and ESTALE from a network drive can clear).
+_LOCAL_ERRNOS = frozenset(
+    {
+        errno.EACCES,
+        errno.EPERM,
+        errno.ENOSPC,
+        errno.EROFS,
+        errno.EFBIG,
+        errno.EDQUOT,
+        errno.ENOENT,
+        errno.ENOTDIR,
+        errno.EISDIR,
+        errno.ENAMETOOLONG,
+        errno.ELOOP,
+    }
+)
 
 
-# What an HTML page starts with, after a byte order mark and whitespace.
-_HTML_STARTS = (b"<!doctype html", b"<html")
+# An HTML page, lower-cased: whitespace, an XML declaration and comments, then a tag only a page starts with.
+_HTML_PAGE = re.compile(
+    rb"(?:\s|<\?xml.*?\?>|<!--.*?-->)*<(?:!doctype\s+html|html|head|body|meta|script)[\s/>]", re.DOTALL
+)
+
+
+# How much of a body the HTML check reads: room for a long comment or whitespace before the first tag.
+_HTML_SNIFF_BYTES = 64 * 1024
 
 
 # Sent again after a redirect to another scheme, host or port. Credentials from the manifest are not.
@@ -322,14 +345,20 @@ def _check_not_html(source: Source, path: Path) -> None:
     """Refuse an HTML page downloaded for a source whose data is not a page; the file at `path` is removed then.
 
     A login, error or maintenance page is often served with status 200, under any Content-Type,
-    so the body is checked, not the header. A source whose URL ends in .htm or .html, or of
-    format "file", is kept as served.
+    so the body is checked, not the header. A source whose URL ends in .htm or .html, of
+    format "file", or with a `sha256` pin (which states the bytes) is kept as served.
     """
-    if source.get("format") == FILE_FORMAT or urlsplit(source["url"]).path.lower().endswith((".htm", ".html")):
+    if (
+        source.get("sha256")
+        or source.get("format") == FILE_FORMAT
+        or urlsplit(source["url"]).path.lower().endswith((".htm", ".html"))
+    ):
         return
     with path.open("rb") as fh:
-        head = fh.read(1024).removeprefix(b"\xef\xbb\xbf").lstrip().lower()
-    if head.startswith(_HTML_STARTS):
+        head = fh.read(_HTML_SNIFF_BYTES)
+    if head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        head = head.decode("utf-16", errors="ignore").encode()  # the codec reads and drops the BOM
+    if _HTML_PAGE.match(head.removeprefix(codecs.BOM_UTF8).lower()):
         path.unlink()
         msg = (
             f"{source['id']}: the server sent an HTML page, not the data file (a login, error or maintenance page?); "
@@ -477,6 +506,10 @@ def _fetch_one(
     previous = _previous(source, raw)
     response = _get(source, previous, user_agent, raw)
     if isinstance(response, FetchRecord):
+        if _raw_mode(source) == 0o600:
+            # A source made restricted since its file was written: a 304 sends no new, private file.
+            # NOTE: on Windows this only clears the read-only flag, which a raw file never has.
+            (raw / raw_name(source)).chmod(0o600)
         # A version written to disk by a fetch that died before logging it gets logged now.
         _log_new_version(log, logged, response)
         return response

@@ -163,15 +163,15 @@ def _doomed(folder: Path | None, prefix: str, suffix: str, *, mode: int = 0o600)
 
 
 @contextlib.contextmanager
-def _replacing(path: Path) -> Generator[IO[bytes]]:
+def _replacing(path: Path, *, mode: int = 0o666) -> Generator[IO[bytes]]:
     """A new temp file beside `path` to write; on success it is flushed to disk and renamed over `path`.
 
     A reader never sees half a file. The temp file gets a fresh name, so two runs at once
     don't share it, and it is created rather than opened, so a symlink in its place is
     never followed. On an error the temp file is removed and `path` is left as it was.
-    The new file's mode follows the umask, as for any file a program writes.
+    The new file gets `mode` less the umask; by default that is what any file a program writes gets.
     """
-    with _doomed(path.parent, f".{path.name}.", ".part", mode=0o666) as (temp, fh):
+    with _doomed(path.parent, f".{path.name}.", ".part", mode=mode) as (temp, fh):
         with fh:
             yield fh
             fh.flush()
@@ -180,7 +180,7 @@ def _replacing(path: Path) -> Generator[IO[bytes]]:
 
 
 def _raw_mode(source: Source) -> int:
-    """The mode, less the umask, for a raw file: private for a source that may not be redistributed."""
+    """The mode, less the umask, for a file of a source's bytes: private for a source that may not be redistributed."""
     return 0o600 if source.get("redistribute") is False else 0o666
 
 
