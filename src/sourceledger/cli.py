@@ -127,7 +127,14 @@ docs: https://simonvanlierde.com/sourceledger/reference.html
 
 
 class _UsageError(Exception):
-    """An argument the parser could not check, such as an id sources.toml does not have."""
+    """An argument the parser could not check, such as an id sources.toml does not have.
+
+    `lists_ids` is False when the ids are right, so listing them would not help.
+    """
+
+    def __init__(self, message: str, *, lists_ids: bool = True) -> None:
+        super().__init__(message)
+        self.lists_ids = lists_ids
 
 
 class _ParseError(Exception):
@@ -444,7 +451,7 @@ def _main(run: _Run) -> int:
     try:
         code = EXIT_PROBLEMS if run.args.run(run) else EXIT_OK
     except _UsageError as error:
-        errors = [(str(error), f"run `{run.prog} status` to list the source ids")]
+        errors = [(str(error), f"run `{run.prog} status` to list the source ids" if error.lists_ids else None)]
         code = EXIT_USAGE
     except FetchError as error:
         errors = [_fetch_failure(failure, run.prog, kept=bool(error.records)) for failure in error.failures]
@@ -586,7 +593,7 @@ def _runnable_only(run: _Run, sources: list[Source]) -> list[Source]:
     try:
         return runnable(sources, run.args.only)
     except ValueError as error:
-        raise _UsageError(str(error)) from error
+        raise _UsageError(str(error), lists_ids=False) from error
 
 
 def _new(record: FetchRecord, before: dict[str, dict[str, Any]]) -> bool:

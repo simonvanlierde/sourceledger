@@ -158,9 +158,8 @@ def test_only_an_unimplemented_source_is_a_usage_error(argv: list[str], capsys: 
     manifest = Path("sources.toml")
     manifest.write_text(manifest.read_text(encoding="utf-8") + _LATER, encoding="utf-8")
     assert main([*argv, "--only", "later"]) == 2
-    assert capsys.readouterr().err == (
-        f"error: {_UNIMPLEMENTED}\nhelp: run `sourceledger status` to list the source ids\n"
-    )
+    # The id is valid, so "run status to list the source ids" would send the user the wrong way.
+    assert capsys.readouterr().err == f"error: {_UNIMPLEMENTED}\n"
     assert not Path("data").exists()
 
 
