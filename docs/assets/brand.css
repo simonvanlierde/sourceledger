@@ -55,6 +55,11 @@
   --md-text-font-family: var(--docs-font);
   --md-code-font-family: var(--docs-mono);
 }
+:root > [data-md-color-scheme="default"] {
+  /* The theme's string and constant colours reach only 4.1:1 on --sl-code; its dark ones pass. */
+  --md-code-hl-string-color: #176a41;
+  --md-code-hl-constant-color: #5a45c4;
+}
 :root > [data-md-color-scheme="slate"] {
   --sl-paper: var(--docs-paper-dark);
   --sl-ink: var(--docs-ink-dark);
@@ -133,7 +138,8 @@ button:focus-visible {
   margin: 0;
 }
 .provenance-flow li + li::before {
-  content: "→";
+  content: "→" / "";
+  margin-right: 0.35em;
 }
 .provenance-flow code {
   background: transparent;
@@ -144,8 +150,21 @@ button:focus-visible {
     gap: 1rem;
   }
   .provenance-flow li + li::before {
-    content: "↓";
+    content: "↓" / "";
   }
+}
+
+/* The validation result wraps on a phone, and its rule ties it to the flow panel. */
+.md-typeset .wrap pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md-typeset .wrap pre {
+  border-left: 4px solid var(--sl-panel);
+}
+.md-typeset mark {
+  background: var(--sl-selection);
+  color: var(--sl-ink);
 }
 
 /* Small API notes and the footer need full contrast on their tinted surfaces. */

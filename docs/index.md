@@ -33,12 +33,12 @@ Synthetic example · CO₂ concentration, ppm:
 | Year | Original download | After the revision |
 | --- | --- | --- |
 | 2022 | 417.06 | 417.06 |
-| 2023 | 419.31 | **419.32** |
+| 2023 | 419.31 | <mark>**419.32**</mark> |
 
 The original output passes validation. The publisher then changes 2023’s value from **419.31 to 419.32**.
 After a fresh fetch, validation reports that the existing output needs rebuilding:
 
-```text
+```text { .wrap .no-copy }
 data/processed/co2.csv: rows come from an earlier fetch than co2.csv; re-run build
 ```
 

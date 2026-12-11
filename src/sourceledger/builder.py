@@ -27,6 +27,7 @@ from sourceledger.ledger import (
     FetchRecord,
     _check_hash,
     _digest,
+    _raw_mode,
     _record,
     _replacing,
     _sha256,
@@ -532,7 +533,7 @@ def _build_one(source: Source, raw: Path, out: Path, parse: Parser) -> tuple[Fet
         _check_hash(source, record, _sha256(fh))
         fh.seek(0)
         if source.get("format") == FILE_FORMAT:
-            with _replacing(out) as target:
+            with _replacing(out, mode=_raw_mode(source)) as target:
                 shutil.copyfileobj(fh, target)
             return record, [], None
         if parse is parse_source and _PARSERS[_format(source)] is parse_csv:
@@ -596,7 +597,10 @@ def _write_cells(
             pa, pq = _arrow()
             schema = pa.schema([(field, pa.string()) for field in fields])
             count = 0
-            with _replacing(out) as fh, pq.ParquetWriter(fh, schema, compression="zstd") as writer:
+            with (
+                _replacing(out, mode=_raw_mode(source)) as fh,
+                pq.ParquetWriter(fh, schema, compression="zstd") as writer,
+            ):
                 while batch := list(itertools.islice(stamped, _PARQUET_BATCH_ROWS)):
                     arrays = [
                         pa.array(["" if cell is None else str(cell) for cell in column], pa.string())
@@ -605,7 +609,7 @@ def _write_cells(
                     writer.write_table(pa.Table.from_arrays(arrays, schema=schema))
                     count += len(batch)
             return count
-        with _replacing(out) as fh:
+        with _replacing(out, mode=_raw_mode(source)) as fh:
             text = io.TextIOWrapper(fh, encoding="utf-8", newline="")
             writer = csv.writer(text)
             writer.writerow(fields)

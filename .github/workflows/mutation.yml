@@ -6,6 +6,8 @@ name: mutation
 # jobs: the same tool on only the code it changed, in minutes. Those checks are advisory:
 # they show new survivors in review but are not required checks, and they miss survivors
 # in code the pull request left alone, so the weekly run stays the gate.
+# The python runs split into four jobs, one shard each: the tool already uses
+# every core of a runner, so only more jobs make a run shorter.
 # The Python job fails on a surviving mutant that is not in tests/mutation-baseline.txt,
 # and on a listed one that no longer survives.
 # A failed scheduled run opens one issue (or comments on the open one). GitHub pauses
@@ -16,7 +18,7 @@ on:
     paths:
       - "src/**"
       - "tests/mutation-baseline.txt"
-      - "just/mutation_diff.py"
+      - "just/mutation_patterns.py"
       - "just/python.just"
   schedule:
     - cron: "17 5 * * 1"
@@ -32,10 +34,14 @@ concurrency:
 
 jobs:
   python-diff:
-    name: "mutation: python diff"
+    name: "mutation: python diff (${{ matrix.shard }})"
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
     env:
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
@@ -60,15 +66,19 @@ jobs:
           fallback: none
 
       - run: uv sync --locked
-      - run: just py-mutation-diff "origin/$BASE_REF"
+      - run: just py-mutation-diff "origin/$BASE_REF" "$SHARD"
         env:
           BASE_REF: ${{ github.base_ref }}
+          SHARD: ${{ matrix.shard }}
   python:
-    name: "mutation: python"
+    name: "mutation: python (${{ matrix.shard }})"
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # About 6,000 mutants take 46 minutes on 12 cores; a 4-core runner needs well over an hour.
-    timeout-minutes: 180
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
     env:
       # As in python.yml: uv checks every package against OSV's malware advisories before
       # its code runs. The preview flag only silences the "experimental" warning.
@@ -93,7 +103,9 @@ jobs:
           fallback: none
 
       - run: uv sync --locked
-      - run: just py-mutation
+      - run: just py-mutation-shard "$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}
 
   notify:
     # Weekly only. Opens one issue, or comments on the open one, when a job above fails.

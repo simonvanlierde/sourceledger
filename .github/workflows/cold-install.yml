@@ -1,15 +1,16 @@
 name: cold install
 
-# Runs the README's setup and task commands as written, in a container that has none
-# of the tools the README asks for, so a step the README leaves out fails here before
-# it fails a new contributor. It runs the ```sh blocks under `## Development`, from
-# the checkout: a `pip install` or `npm install` of the published package can't pass
-# before the first release, so keep those under another heading.
-# A pull request runs it when the setup it follows changes; the weekly run catches a
-# dependency release that breaks a step.
+# Installs the project the way its README tells a user to, in a container that has none
+# of the project's tools, so a step the README leaves out fails here. It runs the ```sh
+# blocks under `## Usage`: the install and the first command. The code under test is
+# the checkout, which may be newer than the last release, so a registry install line
+# is rewritten to install from the checkout (below). A README with no such block is
+# not an error: the job says what to add.
+# A pull request runs it when the README or the interpreter pin changes; the weekly run
+# catches a dependency release that breaks a step.
 on:
   pull_request:
-    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]
+    paths: [README.md, .github/workflows/cold-install.yml, "**/.python-version"]
   schedule:
     - cron: "47 5 * * 1" # Mondays, 05:47 UTC
   workflow_dispatch:
@@ -26,7 +27,7 @@ jobs:
     name: README commands, fresh container
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Debian with git, curl and a C compiler, like a new contributor's machine. Pinned
+    # Debian with git, curl and a C compiler, like a new user's machine. Pinned
     # to a digest, so a moved tag can't swap the image. Renovate bumps it; Dependabot
     # doesn't read workflow images, so with Dependabot it moves on `copier update`.
     container: buildpack-deps:trixie@sha256:5214476af627916270063c9f99a969381f32cd961c861ea95e740ba71abc125f
@@ -40,32 +41,43 @@ jobs:
         with:
           persist-credentials: false
 
-      # The tools the README's "You need" sentence names, and nothing more.
+      # Only the tool each registry's install needs, and nothing more.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
           version: "0.13.10"
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just@1.59.0
-          fallback: none
 
-      - name: Run the README's Development blocks
-        # shortcut: drops the task lines that need Docker, a browser's system libraries,
-        # live source URLs or their output (pipeline, data-release) or hours (their own
-        # workflows run them); list a new slow recipe here when the README gains one.
+      - name: Run the README's usage blocks
+        # A line is rewritten only when it is `uv add`, `uv tool install`,
+        # `uv pip install`, `pip install`, `pnpm add`, `npm install`, `cargo install`,
+        # `cargo binstall` or `cargo add` of this package with nothing after the name, so
+        # a pinned version or an extra is not rewritten; any other registry install
+        # still reaches the registry. The install is into a scratch environment, and the
+        # blocks run from a scratch directory, so a command that needs the checkout as
+        # its working directory fails here: write the README for a user, not a contributor.
         # The parser reads only ``` fences, not ~~~ ones or nested fences, and a `## `
         # line inside a block ends the section.
         run: |-
-          awk '/^## /{dev = ($0 == "## Development")}
-               dev && /^```/{code = !code && /^```(sh|bash|shell)[[:space:]]*$/; next}
-               dev && code' README.md |
-            grep -vE '^[[:space:]]*just +(up|pipeline|data-release|ts-(e2e|shots)|[a-z]+-(mutation(-diff)?|property|matrix))( |$)' >"$RUNNER_TEMP/readme.sh" || true
-          if ! test -s "$RUNNER_TEMP/readme.sh"; then
-            echo "README.md has no sh block under ## Development to run. Add one with the setup commands, or delete .github/workflows/cold-install.yml." >&2
-            exit 1
+          awk '/^## /{u = ($0 == "## Usage")}
+               u && /^```/{code = !code && /^```(sh|bash|shell)[[:space:]]*$/; next}
+               u && code' README.md >"$RUNNER_TEMP/usage.sh"
+          if ! test -s "$RUNNER_TEMP/usage.sh"; then
+            echo '::notice::README.md has no sh block under ## Usage, so nothing ran. Add the install and the first command as ```sh fences there: this job runs them against the checkout.'
+            exit 0
           fi
+          # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
+          sed -i -E 's#^([[:space:]]*)(uv add|uv tool install|uv pip install|pip install) +sourceledger([[:space:]]*)$#\1uv pip install "$src/."\3#' "$RUNNER_TEMP/usage.sh"
           # Not a README step: the runner's user owns the checkout and this container
           # runs as root, so git refuses the repository as "dubious ownership".
           chown -R "$(id -u):$(id -g)" .
-          bash -ex "$RUNNER_TEMP/readme.sh"
+          {
+            cat <<'PRELUDE'
+          src=$PWD
+          mkdir "$RUNNER_TEMP/consumer"
+          uv --directory "$src/." venv "$RUNNER_TEMP/venv"
+          export VIRTUAL_ENV="$RUNNER_TEMP/venv" PATH="$RUNNER_TEMP/venv/bin:$PATH"
+          cd "$RUNNER_TEMP/consumer"
+          PRELUDE
+            cat "$RUNNER_TEMP/usage.sh"
+          } >"$RUNNER_TEMP/run.sh"
+          bash -ex "$RUNNER_TEMP/run.sh"

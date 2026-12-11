@@ -39,6 +39,12 @@ These checks apply to every fetch:
   the signature of a signed download link is not published with the dataset.
 - The file is requested and stored uncompressed, so the SHA-256 is always that of the file
   as published.
+- An HTML page is refused when the source expects data, so a login, error or maintenance
+  page served with status 200 never replaces the raw file or reaches the log. The check
+  reads the start of the body, not the Content-Type. A source whose URL ends in `.htm` or
+  `.html`, with `format = "file"`, or with a `sha256` pin keeps the page as served.
+  The check is a heuristic: it catches pages that start with a usual HTML tag, after
+  whitespace, an XML declaration or comments.
 
 ## Keep API keys in environment variables
 
@@ -125,6 +131,12 @@ file into `data/processed/`, even when `redistribute = false`. That flag records
 terms; it does not prevent private local processing. A successful `validate` or `verify`
 checks integrity and does not clear the dataset for publication.
 
+Files sourceledger writes in the project get the usual mode for your umask, so colleagues
+who share the folder can read them. Files that hold the bytes of a `redistribute = false`
+source are the exception: only you can read its raw file and its built table or copy.
+Its fetch record and `datapackage.json` hold only metadata and follow the umask.
+On Windows, files get the folder's permissions.
+
 Before you publish a dataset, check the sources marked `redistribute = false`.
 [`release`](reference.md#release-a-dataset) leaves their files out, raw copies and tables
 alike, and refuses a folder in which a file has their bytes under another name. Outputs built
@@ -132,14 +144,23 @@ from several sources can still hold their values, so check the terms for those t
 
 ## Check a dataset you downloaded
 
-`sourceledger verify DIR` checks each file a published `datapackage.json` lists against
-the size and SHA-256 it gives. It needs no network, no manifest and no log. It refuses a
-path that leads out of the folder, including through a symlink.
+Unzip the archive first: `python -m zipfile -e release-v1.zip .`.
 
-`sourceledger release --check DIR` also checks a received folder, but it is not offline. The
-RO-Crate validator fetches the `@context` that `ro-crate-metadata.json` names, so the
-folder's author chooses which addresses it requests. Run it on a folder you do not trust only
-where that is acceptable.
+`sourceledger verify DIR` checks each file a published `datapackage.json` lists against
+the size and SHA-256 it gives. When the folder has a `SHA256SUMS`, it also checks every file
+against it, so a file added after the release, such as a restricted raw file, is a problem.
+It needs no network, no manifest and no log. It refuses a path that leads out of the folder,
+including through a symlink. A folder without `SHA256SUMS` still passes, with only the
+files `datapackage.json` lists checked, so a deleted `SHA256SUMS` hides an added file.
+
+`sha256sum -c SHA256SUMS` checks the same sums without sourceledger, but only for the files
+`SHA256SUMS` lists. It misses a file added after the release; `verify` does not.
+
+`sourceledger release --check DIR` also checks a received folder, but it is not offline. Both
+metadata validators fetch or open what the folder's metadata names: the RO-Crate validator
+fetches the `@context` in `ro-crate-metadata.json`, and the Croissant validator follows an
+`@context` or `@import` in `croissant.json`, a local file included. So the folder's author
+chooses which addresses and files they read. On a folder you do not trust, use `verify`.
 
 ## Check a sourceledger release
 

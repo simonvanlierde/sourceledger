@@ -33,6 +33,7 @@ The site serves the Markdown in `docs/` at the published `/sourceledger/` addres
 `docs/assets/brand.css` applies the Monograph palette: warm paper, dark ink and Prussian blue links. Pale blue marks the selected navigation entry and text selection.
 The provenance flow uses a deep blue panel with light blue source identifiers.
 Muted blue text, rules and code surfaces support the reading hierarchy.
+In light mode, code strings and constants use darker green and violet to keep 4.5:1 on the code surface.
 Search keeps the theme's black foreground so its translucent result counts retain contrast.
 The social card uses the same palette, with muted light blue text and blue rules on its panel.
 Its ruled paper represents a ledger. Status colours retain their semantic meaning.
@@ -55,7 +56,8 @@ reachable by keyboard. `docs/assets/docs.css` supplies the shared accessibility 
 
 The home page connects the published source, recorded download and built output in one provenance flow.
 Its three columns stack on a narrow screen. The revision table and validation result follow that flow.
-The synthetic example changes the 2023 value from 419.31 to 419.32.
+The synthetic example changes the 2023 value from 419.31 to 419.32, and the table marks the changed cell.
+The validation result wraps on a phone, has no copy button and carries a left rule in the flow panel's colour.
 Both values and the checksums remain readable without JavaScript.
 `tests/test_docs.py` checks this content against the real fetch, build and validation path.
 

@@ -1,6 +1,6 @@
 # Run with prek, a drop-in pre-commit replacement: prek install && prek run -a
 #
-# The README says how to install prek. Revs are commit SHAs, since tags are
+# DEVELOPMENT.md says how to install prek. Revs are commit SHAs, since tags are
 # mutable; the dependency bot moves each SHA and its `# frozen:` tag together.
 
 # `prek install` sets up each of these: the commit message is checked as you commit, and
@@ -156,12 +156,14 @@ repos:
       - id: rumdl
         args: [--fix]
 
-  # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
-  # fails, so you review the fix. List a word it must leave alone in _typos.toml.
+  # Misspelt words in code, comments and docs. It reports and fails; it never writes a
+  # fix, because its fixes changed place names, URLs, data and short flag bundles.
+  # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
     rev: 276087d9a4f06398b3e04825487805e2d7375888 # frozen: v1.52.2
     hooks:
       - id: typos
+        args: [--force-exclude]
         # Copier writes the template's commit id here, and a hex id can spell a word
         # typos rejects. typos knows English only, so it would rewrite valid words in
         # translation catalogs: gettext .po files and anything in a locales/ directory.

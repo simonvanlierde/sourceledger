@@ -24,6 +24,7 @@ from support import (
     RAW,
     TERMS,
     WHEN,
+    _http_error,
     _lines,
     _manifest,
     _peak,
@@ -850,9 +851,17 @@ def _temp_users(work: Path, upstream: Path) -> dict[str, Callable[[], object]]:
     }
 
 
+@pytest.fixture
+def umask() -> Generator[int]:
+    """A umask of 022 for the test, as most systems set it."""
+    before = os.umask(0o022)
+    yield 0o022
+    os.umask(before)
+
+
 @pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
 def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
-    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    user: str, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, umask: int
 ) -> None:
     """A signal can land between the file's creation and the code that would remove it: the removal is armed first."""
     work = tmp_path / "work"
@@ -878,7 +887,50 @@ def test_ctrl_c_just_after_a_temp_file_is_made_leaves_it_nowhere(
     # In raw, a lock holder sweeps `.*.part`; the stdin spool is named for the source in the system temp folder.
     assert name.startswith("sourceledger-example." if user == "spooled" else ".")
     if os.name == "posix":
-        assert mode == 0o600  # the bytes may be restricted: no other user reads them
+        # Only the stdin spool, in a shared temp folder, is private whatever the source's terms.
+        assert mode == (0o600 if user == "spooled" else 0o666 & ~umask)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no group or other permission bits")
+@pytest.mark.parametrize("output", ["csv", "parquet", "file"])
+@pytest.mark.parametrize("redistribute", ["true", "false"])
+@pytest.mark.usefixtures("upstream")
+def test_written_files_follow_the_umask_except_restricted_bytes(redistribute: str, output: str, umask: int) -> None:
+    """Colleagues sharing a project folder can read its outputs; bytes that may not be passed on stay private.
+
+    The raw file and the processed copy or table of a restricted source hold its bytes; sidecars and
+    datapackage.json hold only metadata.
+    """
+    manifest = Path("sources.toml")
+    terms = f"redistribute = {redistribute}" + ('\nformat = "file"' if output == "file" else "")
+    text = manifest.read_text(encoding="utf-8").replace("redistribute = true", terms)
+    if output == "parquet":
+        text = f'output_format = "parquet"\n{text}'
+    manifest.write_text(text, encoding="utf-8")
+    assert main(["fetch"]) == 0
+    assert main(["build"]) == 0
+    shared = 0o666 & ~umask
+    modes = {path.as_posix(): path.stat().st_mode & 0o777 for path in Path("data").rglob("*") if path.is_file()}
+    restricted = shared if redistribute == "true" else 0o600
+    built = "data/processed/example." + ("parquet" if output == "parquet" else "csv")
+    assert (modes.pop(RAW.as_posix()), modes.pop(built)) == (restricted, restricted)
+    modes.pop("data/raw/.lock")
+    assert modes == dict.fromkeys(modes, shared)
+    assert {"data/processed/datapackage.json", "data/raw/example.csv.fetch.json"} <= modes.keys()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no group or other permission bits")
+@pytest.mark.usefixtures("upstream", "umask")
+def test_a_source_made_restricted_gets_a_private_raw_file_on_a_304(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The raw file written while the source was open is made private, though the server sends nothing new."""
+    _serve(monkeypatch, _Response(FIXTURE.encode(), ETag='"a"'), _http_error(304))
+    assert main(["fetch"]) == 0
+    assert RAW.stat().st_mode & 0o777 == 0o644
+    manifest = Path("sources.toml")
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(text.replace("redistribute = true", "redistribute = false"), encoding="utf-8")
+    assert main(["fetch"]) == 0
+    assert RAW.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize("user", ["replacing", "take_in", "spooled", "download"])
@@ -953,6 +1005,25 @@ def test_create_closes_the_descriptor_when_fdopen_fails(tmp_path: Path, monkeypa
     monkeypatch.setattr(os, "close", spy_close)
     monkeypatch.setattr(os, "fdopen", failing)
     with pytest.raises(MemoryError):
-        ledger._create(tmp_path / "x")  # noqa: SLF001
+        ledger._create(tmp_path / "x", 0o600)  # noqa: SLF001
     assert closed == opened
     assert len(opened) == 1
+
+
+@pytest.mark.parametrize(
+    ("tail", "kept"),
+    [
+        (b"\r", b"\r"),  # a whole record ended by a CR: the new line follows it directly
+        (b"\rnot json\r", b"\r"),  # a piece the reader skips is dropped, and only that piece
+        (b'\r{"source_id": "cut\xff', b"\r"),  # cut off inside a character that is not UTF-8
+    ],
+)
+def test_an_append_drops_only_the_last_piece_the_reader_would_skip(tmp_path: Path, tail: bytes, kept: bytes) -> None:
+    """The writer splits the log's end as the reader does, so it never removes a record the reader sees."""
+    log = tmp_path / "fetches.jsonl"
+    first = _record("a", "1").encode()
+    log.write_bytes(first + tail)
+    added = ledger.FetchRecord(source_id="b", url="u", retrieved_at="t", sha256="2" * 64, bytes=1, vintage="")
+    ledger._append(log, added)  # noqa: SLF001
+    assert log.read_bytes() == first + kept + json.dumps(ledger.log_fields(added)).encode() + b"\n"
+    assert set(ledger._last_records(log)) == {"a", "b"}  # noqa: SLF001

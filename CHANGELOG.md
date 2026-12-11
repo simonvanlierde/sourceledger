@@ -11,17 +11,31 @@ a breaking change comes only in a minor version (see Stability in the README).
 ### Upgrade notes
 
 - `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
+- If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
 
 ### Changed
 
 - A small JSON or Excel file can no longer ask `build` for a huge table, even when padded with data that packs to almost nothing. A crafted 200 kB workbook used to take over a gigabyte of memory, and a 53 kB workbook holding one 50 MiB shared string built a 1 GB CSV file. Both are now refused before their table is written. See [limit what a download can cost](docs/secure-use.md#limit-what-a-download-can-cost).
+- `fetch` refuses an HTML page served for a source that expects data, such as a login or maintenance page sent with status 200. The raw file and the fetch log stay as they were. See [Secure use](docs/secure-use.md#use-https).
+- A full disk, a raw folder you can't write to or one that is gone, or a file name too long for the disk fails the fetch at once, instead of after 35 s of retries, and is no longer reported as a network failure.
+- Raw files, fetch records, built outputs and `datapackage.json` now get the usual mode for your umask, so others who share the project folder can read them. The raw file and built output of a `redistribute = false` source stay readable only by you. A source switched to `redistribute = false` gets its raw file made private on the next `fetch`, even when the server sends nothing new.
+- If you add files to a release folder after `release`, such as a README, `verify` now fails on them. Add them before `release`, or ship them beside the zip.
+- [`verify DIR`](docs/reference.md#other-commands) also checks the folder against its `SHA256SUMS` when it has one, so a file added after `release`, a changed `SHA256SUMS` and a changed `ro-crate-metadata.json` or `croissant.json` are problems. Without `SHA256SUMS` it says it checked only the files `datapackage.json` lists.
+- `verify` and `release --check` skip `.DS_Store`, `Thumbs.db` and `desktop.ini`, which the OS writes when someone opens the folder.
+- `verify` reports a `datapackage.json` that is not JSON, not UTF-8 or nested too deeply as a problem with exit code 1, instead of a raw Python error with exit code 3. `report` names such a file too.
+- `release` ends with the command to zip the folder, since Zenodo keeps no folders and a file-by-file upload fails `verify`. It replaces the warning above 100 files.
 
 ### Fixed
 
 - Excel time cells are written as `12:30:00` and duration cells as ISO 8601 durations such as `PT129600S`. Before, both came out wrapped in quote marks, as `"12:30:00"` and `"1 day, 12:00:00"`. Rebuild sources that have such cells.
 - An Excel sheet that declares more columns than it fills no longer pads every row to the declared width.
 - `build --only` refuses a damaged `datapackage.json` instead of replacing it with a package that lists only the rebuilt sources.
+- Adding a record to a fetch log whose lines end in a carriage return (or another line break Python's `str.splitlines` knows) no longer deletes the earlier records.
 - The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
+- Code strings and constants on the docs site now meet 4.5:1 contrast in light mode.
+- The home page's validation result now wraps on a phone instead of hiding "re-run build" off screen.
+  The revised value is marked in the table, and screen readers no longer read the flow's arrows.
+- The ADR template, the font notice and the social card source no longer appear in the site, its search or its sitemap.
 
 ## [0.9.0] - 2026-12-02
 
