@@ -29,7 +29,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 ### Fixed
 
 - Errors, warnings and text output show control characters as escapes, such as `\x1b`. A server's error reason or an edited fetch log could otherwise clear the terminal or plant a link in it.
-- Writing to a full disk, as in `sourceledger status > /dev/full`, prints one error line and exits 3 instead of a traceback and exit 120. A closed stdout (`>&-`) no longer exits 1 with a traceback, and with stderr closed (`2>&-`) errors no longer go to stdout.
+- Command output to a full disk, as in `sourceledger status > /dev/full`, prints one error line and exits 3 instead of a traceback and exit 120, however long the output. On Windows, a reader that closes the pipe early no longer causes a traceback. A closed stdout (`>&-`) no longer exits 1 with a traceback, and with stderr closed (`2>&-`) errors no longer go to stdout.
 - An unknown top-level key in a manifest passed with `--manifest` names that file, not `sources.toml`.
 - `init --help` says `--manifest` is where the starter is written, and the missing-terms problem says that `terms` and `terms_url` are both needed.
 - Adding a record to a fetch log whose lines end in a carriage return (or another line break Python's `str.splitlines` knows) no longer deletes the earlier records.

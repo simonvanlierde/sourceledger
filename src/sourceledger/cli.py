@@ -174,6 +174,13 @@ def _error(message: str, help_: str | None) -> None:
         print(f"help: {_shown(help_)}", file=sys.stderr)
 
 
+class _Discard(io.TextIOBase):
+    """A stdout that drops what it is given; unlike dup2 onto fd 1, it leaves an embedding process's fd alone."""
+
+    def write(self, text: str) -> int:
+        return len(text)
+
+
 @dataclasses.dataclass
 class _Run:
     """One stage's arguments, and the fields of its --json report as the stage fills them."""
@@ -185,11 +192,25 @@ class _Run:
     user_agent: str
     build_revision: str | None
     result: dict[str, object] = dataclasses.field(default_factory=dict)
+    stdout_error: OSError | None = None  # why stdout could not be written; `_finish` reports it
 
     def say(self, line: str) -> None:
         """Print a line of the text report through `printable`; --json prints the report as one object instead."""
         if not self.args.json:
-            print(printable(line))
+            self.out(printable(line) + "\n")
+
+    def out(self, text: str) -> None:
+        """Write `text` to stdout, unless an earlier write failed: one full disk or closed pipe, one error line.
+
+        Stdout is then swapped for `_Discard`, so the output it could not write does not fail again at exit.
+        """
+        if self.stdout_error is None:
+            try:
+                sys.stdout.write(text)
+                sys.stdout.flush()  # a full disk fails here, not at exit; and results stay ahead of errors
+            except OSError as error:
+                self.stdout_error = error
+                sys.stdout = _Discard()
 
 
 def _parser(prog: str, manifest: Path) -> argparse.ArgumentParser:
@@ -483,35 +504,20 @@ def _main(run: _Run) -> int:
 
 def _finish(run: _Run, code: int, errors: list[tuple[str, str | None]]) -> int:
     """Print the errors, or the JSON report; `code`, or 3 when stdout could not be written."""
+    text = ""
     if run.args.json:
         document = {"schema_version": JSON_SCHEMA_VERSION, "stage": run.args.stage, **run.result}
         document["errors"] = [{"message": message, "help": help_} for message, help_ in errors]
-        print(json.dumps(document))
-    written = _flush_stdout(errors)
-    if not run.args.json or not written:  # when the JSON report is lost, its errors still reach stderr
+        text = json.dumps(document) + "\n"
+    run.out(text)
+    if lost := run.stdout_error:
+        if not isinstance(lost, BrokenPipeError):  # a reader that went away is not an error
+            errors = [*errors, (f"could not write the output: {lost}", None)]
+        code = EXIT_FAILED
+    if not run.args.json or lost:  # when the JSON report is lost, its errors still reach stderr
         for message, help_ in errors:
             _error(message, help_)
-    return code if written else EXIT_FAILED
-
-
-def _flush_stdout(errors: list[tuple[str, str | None]]) -> bool:
-    """Flush stdout; False when it cannot be written, with why added to `errors` unless the reader went away.
-
-    Stdout then points at the null device, so the output it could not write does not fail again at exit.
-    """
-    try:
-        sys.stdout.flush()  # keep completed results ahead of errors when both streams share a file
-    except OSError as error:
-        if not isinstance(error, BrokenPipeError):
-            errors.append((f"could not write the output: {error}", None))
-        try:
-            null = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(null, sys.stdout.fileno())
-            os.close(null)
-        except OSError:  # a stand-in stream with no file descriptor
-            sys.stdout = io.StringIO()
-        return False
-    return True
+    return code
 
 
 _DOWNLOAD_FAILURE = ": fetching "
@@ -770,7 +776,7 @@ def _status_stage(run: _Run) -> list[str]:
         run.result["sources"] = status_records(sources)
     else:
         for line in status(sources):
-            print(printable(line))
+            run.say(line)
     return []
 
 
@@ -787,15 +793,15 @@ def _revisions_stage(run: _Run) -> list[str]:
             run.result.update(result)
         else:
             for line in comparison_lines(result):
-                print(printable(line))
-            print(f"compared metadata only; run `{run.prog} verify` on each folder to check its files")
+                run.say(line)
+            run.say(f"compared metadata only; run `{run.prog} verify` on each folder to check its files")
         return []
     # Not a problem: a revised source is news, and the tripwire test decides whether it breaks anything.
     if run.args.json:
         run.result["revisions"] = revision_records(run.args.path)
     else:
         for line in revisions(run.args.path) or ["no revisions"]:
-            print(printable(line))
+            run.say(line)
     return []
 
 
@@ -852,7 +858,7 @@ def _say_release(run: _Run, result: dict[str, Any]) -> None:
 
 
 def _report_stage(run: _Run) -> list[str]:
-    print(report(load_manifest(run.args.manifest)), end="")
+    run.out(report(load_manifest(run.args.manifest)))
     return []
 
 

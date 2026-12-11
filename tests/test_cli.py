@@ -780,16 +780,24 @@ def test_a_closed_pipe_ends_the_command_quietly() -> None:
     assert (result.returncode, result.stderr) == (-signal.SIGPIPE, b"")
 
 
-_SAYS_X = "from sourceledger import cli; cli._HANDLERS['status'] = lambda run: run.say('x') or []; "
+# Past the stdout buffer, so the write itself fails, not only the flush at the end.
+_LARGE = 1_000_000
+_STAGE_OUTPUT = {
+    "small text": (["status"], "run.say('x') or []"),
+    "large text": (["status"], f"run.say('x' * {_LARGE}) or []"),
+    "small json": (["status", "--json"], "run.say('x') or []"),
+    "large json": (["status", "--json"], f"run.result.update(x='x' * {_LARGE}) or []"),
+}
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no /dev/full")
-@pytest.mark.parametrize("argv", [["status"], ["status", "--json"]])
-def test_a_full_disk_on_stdout_is_one_error_line_and_exit_3(argv: list[str]) -> None:
-    """`sourceledger status > /dev/full` exited 120 with a traceback."""
+@pytest.mark.parametrize(("argv", "handler"), _STAGE_OUTPUT.values(), ids=_STAGE_OUTPUT)
+def test_a_full_disk_on_stdout_is_one_error_line_and_exit_3(argv: list[str], handler: str) -> None:
+    """`sourceledger status > /dev/full` exited 120 with a traceback; large output gave two error lines."""
+    program = f"from sourceledger import cli; cli._HANDLERS['status'] = lambda run: {handler}; cli.entry({argv!r})"
     with Path("/dev/full").open("w", encoding="utf-8") as full:
         result = subprocess.run(  # noqa: S603
-            [sys.executable, "-c", f"{_SAYS_X}cli.entry({argv!r})"], stdout=full, stderr=subprocess.PIPE, check=False
+            [sys.executable, "-c", program], stdout=full, stderr=subprocess.PIPE, check=False
         )
     assert (result.returncode, result.stderr) == (
         3,
@@ -815,19 +823,30 @@ def test_a_stream_the_shell_closed_changes_no_exit_code(redirect: str, handler: 
     )
     assert result.returncode == code
     assert b"Traceback" not in result.stderr
+    if redirect == ">&-":
+        assert result.stderr == (b"error: bad\n" if code else b"")
     if redirect == "2>&-":
         assert result.stdout == (b"x\n" if code == 0 else b"")
 
 
 class _FailingStdout(io.StringIO):
-    def __init__(self, error: OSError) -> None:
+    """A stdout that fails on flush, as a small report does, or on write, as one past the buffer does."""
+
+    def __init__(self, error: OSError, *, on_write: bool) -> None:
         super().__init__()
-        self.error = error
+        self.error, self.on_write = error, on_write
+
+    def write(self, text: str) -> int:
+        if self.on_write:
+            raise self.error
+        return super().write(text)
 
     def flush(self) -> None:
         raise self.error
 
 
+@pytest.mark.parametrize("on_write", [False, True])
+@pytest.mark.parametrize(("argv", "handler"), _STAGE_OUTPUT.values(), ids=_STAGE_OUTPUT)
 @pytest.mark.parametrize(
     ("error", "stderr"),
     [
@@ -839,12 +858,22 @@ class _FailingStdout(io.StringIO):
     ],
 )
 def test_main_returns_3_when_stdout_cannot_be_written(
-    error: OSError, stderr: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    error: OSError,
+    stderr: str,
+    argv: list[str],
+    handler: str,
+    on_write: bool,  # noqa: FBT001
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A project calling `main` gets the exit code, not an exception; a reader that went away is not an error."""
-    monkeypatch.setitem(cli._HANDLERS, "status", lambda run: run.say("x") or [])  # noqa: SLF001
-    monkeypatch.setattr(sys, "stdout", _FailingStdout(error))
-    assert main(["status"]) == 3
+    """A project calling `main` gets the exit code, not an exception; a reader that went away is not an error.
+
+    Windows has no SIGPIPE, so a closed pipe there is a BrokenPipeError from the write.
+    """
+    monkeypatch.setitem(cli._HANDLERS, "status", eval(f"lambda run: {handler}"))  # noqa: S307, SLF001
+    monkeypatch.setattr(sys, "stdout", _FailingStdout(error, on_write=on_write))
+    assert main(argv) == 3
+    assert sys.stdout.write("ab") == 2  # the stand-in that drops the rest of the output
     assert capsys.readouterr().err == stderr
 
 
