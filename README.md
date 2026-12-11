@@ -17,12 +17,16 @@ Each row carries a checksum that identifies the download it came from.
 
 [Try the revision tutorial](https://simonvanlierde.com/sourceledger/getting-started.html) with the fictional file shown here.
 
-## Install
+## Usage
 
-Requires Python 3.12 or later on Linux, macOS or Windows. Install with [uv](https://docs.astral.sh/uv/).
+### Install
+
+Requires Python 3.12 or later on Linux, macOS or Windows. Install with [uv](https://docs.astral.sh/uv/)
+and check that the command runs:
 
 ```sh
 uv tool install sourceledger
+sourceledger --version
 ```
 
 Use `pipx install sourceledger` or `pip install sourceledger` without uv.
@@ -107,16 +111,11 @@ On GitHub, this README follows `main`, including [unreleased changes](https://gi
 
 See the [roadmap](https://simonvanlierde.com/sourceledger/roadmap.html) or [open an issue](https://github.com/simonvanlierde/sourceledger/issues).
 
-## Development
+## Contributing
 
-Run the checks from a checkout with uv and [just](https://just.systems/).
-
-```sh
-uv sync &&
-just check
-```
-
-See [contributing](https://github.com/simonvanlierde/sourceledger/blob/main/.github/CONTRIBUTING.md), [governance](https://github.com/simonvanlierde/sourceledger/blob/main/GOVERNANCE.md) and [security](https://github.com/simonvanlierde/sourceledger/blob/main/.github/SECURITY.md).
+Questions and bugs go in the issues. Pull requests are welcome: see [CONTRIBUTING.md](https://github.com/simonvanlierde/sourceledger/blob/main/.github/CONTRIBUTING.md).
+To work on the code, see [DEVELOPMENT.md](https://github.com/simonvanlierde/sourceledger/blob/main/DEVELOPMENT.md). [Governance](https://github.com/simonvanlierde/sourceledger/blob/main/GOVERNANCE.md) says how decisions are made,
+and [SECURITY.md](https://github.com/simonvanlierde/sourceledger/blob/main/.github/SECURITY.md) how to report a vulnerability.
 
 ## Citation
 
