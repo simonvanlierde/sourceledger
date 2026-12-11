@@ -18,6 +18,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 - `verify` reports a `datapackage.json` that is not JSON, not UTF-8 or nested too deeply as a problem with exit code 1, instead of a raw Python error with exit code 3. `report` names such a file too.
 - `release` ends with the command to zip the folder, since Zenodo keeps no folders and a file-by-file upload fails `verify`. It replaces the warning above 100 files.
 
+### Fixed
+
+- The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
+
 ## [0.9.0] - 2026-12-02
 
 ### Upgrade notes

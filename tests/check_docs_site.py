@@ -1,9 +1,13 @@
 """Check the generated pages after `just docs` builds the real site."""
 
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
 from docs_csp import script_hashes
+
+SITE = "https://simonvanlierde.com/sourceledger/"
+BLOB = "https://github.com/simonvanlierde/sourceledger/blob/main/"
 
 
 class _Page(HTMLParser):
@@ -61,7 +65,21 @@ def check_page(path: Path, title: str):
     assert page.meta["twitter:card"] == "summary_large_image", path
 
 
+def check_readme_links(readme: Path, site: Path) -> None:
+    """PyPI shows README.md as written, so a relative link there resolves against pypi.org and 404s."""
+    for url in re.findall(r"\]\(([^)\s]+)\)", readme.read_text(encoding="utf-8")):
+        assert url.startswith(("https://", "#")), f"README link must be absolute: {url}"
+        target, _, anchor = url.partition("#")
+        if target.startswith(SITE):
+            page = site / (target.removeprefix(SITE) or "index.html")
+            assert page.is_file(), url
+            assert not anchor or f'id="{anchor}"' in page.read_text(encoding="utf-8"), url
+        elif target.startswith(BLOB):
+            assert Path(target.removeprefix(BLOB)).exists(), url
+
+
 if __name__ == "__main__":
+    check_readme_links(Path("README.md"), Path("_docs"))
     for name, title in (
         ("index", "sourceledger"),
         ("getting-started", "Follow a publisher revision - sourceledger"),

@@ -22,7 +22,7 @@ request outside what the project sets out to do is closed with a link to this se
 ## Set up and check
 
 Use Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
-The `just check` docs step uses Python 3.14. uv downloads it if needed and downloads are enabled.
+The `just check` docs step uses the Python version that `docs-site/pyproject.toml` sets.
 From the checkout, install the dependencies and git hooks:
 
 ```sh

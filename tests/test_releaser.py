@@ -45,6 +45,7 @@ CODEMETA: dict[str, object] = {
     "url": "https://example.org/ducks",
 }
 OUT = Path("release")
+_ZIP_LINE = "upload it as one zip: python -m zipfile -c release.zip release\n"
 
 
 def _source(sid: str, url: str, *, redistribute: bool, extra: str = "") -> str:
@@ -803,7 +804,7 @@ def test_the_default_release_writes_data_the_package_and_sums(
     assert out.startswith("wrote release/data/open.csv\nwrote release/datapackage.json\nwrote release/SHA256SUMS\n")
     assert "skipped ro-crate: not in release_formats\nskipped croissant: not in release_formats\n" in out
     assert "excluded secret: redistribute is not true\n" in out
-    assert out.endswith("checked SHA256SUMS with sourceledger " + version("sourceledger") + "\n")
+    assert out.endswith("checked SHA256SUMS with sourceledger " + version("sourceledger") + "\n" + _ZIP_LINE)
     assert sorted(_all_files(OUT)) == ["SHA256SUMS", "data/open.csv", "datapackage.json"]
     # The format `sha256sum -b` writes, in path order, so `sha256sum -c SHA256SUMS` passes.
     expected = "".join(
@@ -967,7 +968,7 @@ def test_release_ends_with_the_zip_command(dry_run: list[str], capsys: pytest.Ca
     """Zenodo keeps no folders, so every release says how to upload it as one zip, and that zip verifies."""
     capsys.readouterr()
     assert _release(str(OUT), *dry_run) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "upload it as one zip: python -m zipfile -c release.zip release"
+    assert capsys.readouterr().out.endswith(_ZIP_LINE)
     if dry_run:
         return
     command = [sys.executable, "-m", "zipfile"]
@@ -2001,7 +2002,11 @@ def test_verify_says_when_there_is_no_sha256sums(capsys: pytest.CaptureFixture[s
     assert main(["verify", str(OUT)]) == 0
     assert capsys.readouterr().out == "no SHA256SUMS: checked only the files datapackage.json lists\n0 problems\n"
     assert main(["verify", str(OUT), "--json"]) == 0
-    assert _json(capsys).keys() == {"schema_version", "stage", "problems"}
+    without = _json(capsys)
+    assert _release(str(OUT.with_name("again"))) == 0
+    capsys.readouterr()
+    assert main(["verify", "again", "--json"]) == 0
+    assert _json(capsys) == without
 
 
 def test_verify_reports_a_package_nested_too_deeply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -167,6 +167,19 @@ def test_report_rejects_malformed_package(dataset: list[manifest_mod.Source], pa
         report(dataset)
 
 
+def test_report_rejects_a_package_nested_too_deeply(
+    dataset: list[manifest_mod.Source], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The depth the JSON decoder reaches before RecursionError depends on the machine, so raise it directly."""
+
+    def deep(*_args: object, **_kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(report_mod.json, "loads", deep)
+    with pytest.raises(ValueError, match=r"^data/processed/datapackage\.json is nested too deeply$"):
+        report(dataset)
+
+
 @pytest.mark.usefixtures("dataset")
 def test_report_describes_missing_provenance_without_claiming_success() -> None:
     Path("data/fetches.jsonl").unlink()
@@ -776,13 +789,13 @@ def test_verify_checks_a_published_dataset_against_its_package(capsys: pytest.Ca
     _run("fetch", "build")
     capsys.readouterr()
     assert main(["verify", "data/processed"]) == 0
-    assert capsys.readouterr().out == "0 problems\n"
+    assert capsys.readouterr().out == "no SHA256SUMS: checked only the files datapackage.json lists\n0 problems\n"
     built = OUT.stat().st_size
     OUT.write_text(OUT.read_text(encoding="utf-8") + "extra,row\n", encoding="utf-8")
     assert main(["verify", "data/processed"]) == 1
     out, err = capsys.readouterr()
     assert err == ""
-    size_line, hash_line, count = out.splitlines()
+    _, size_line, hash_line, count = out.splitlines()
     assert count == "2 problems"
     assert (
         size_line == f"data/processed/example.csv is {OUT.stat().st_size:,} bytes, not the {built:,} the package lists"

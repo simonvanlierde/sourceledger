@@ -938,38 +938,45 @@ _SNAPSHOT_FORM = r"https://web\.archive\.org/web/\d{14}/(?P<url>.+)"
 class _SavePageNow:
     """A fake of Save Page Now, standing in for `fetcher_mod._open`, as far as `_archive` relies on it.
 
-    It redirects to a snapshot, or answers 429 with no Retry-After, which the live archive sends
-    once a URL has had its 5 captures of the day. `test_save_page_now_contract` checks it against
-    the live service.
+    It redirects to a snapshot, or answers with an error status: 429 with no Retry-After, which the
+    live archive sends once a URL has had its 5 captures of the day, or a 5xx such as Cloudflare's
+    520 when the archive is down. `test_save_page_now_contract` checks it against the live service.
     """
 
-    def __init__(self, *, rate_limited: bool = False) -> None:
-        self.rate_limited = rate_limited
+    def __init__(self, status: int | None = None) -> None:
+        self.status = status
 
     def __call__(self, request: urllib.request.Request, timeout: float) -> _Response:
         assert request.full_url.startswith(fetcher_mod._ARCHIVE)  # noqa: SLF001
         assert timeout == fetcher_mod._ARCHIVE_TIMEOUT_S  # noqa: SLF001
-        if self.rate_limited:
-            raise urllib.error.HTTPError(request.full_url, 429, "TOO MANY REQUESTS", _headers(), None)
+        if self.status:
+            raise urllib.error.HTTPError(request.full_url, self.status, "ERROR", _headers(), None)
         target = request.full_url.removeprefix(fetcher_mod._ARCHIVE)  # noqa: SLF001
         return _Response(b"", url=f"{fetcher_mod._SNAPSHOT}20261019161808/{target}")  # noqa: SLF001
 
 
-@pytest.fixture(params=["fake", "fake-rate-limited", pytest.param("live", marks=pytest.mark.live)])
+_FAKE_STATUS = {"fake": None, "fake-rate-limited": 429, "fake-down": 520}
+
+
+@pytest.fixture(params=[*_FAKE_STATUS, pytest.param("live", marks=pytest.mark.live)])
 def save_page_now(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
     """Use the fake by default and the real service in the live contract job."""
     if request.param != "live":
-        monkeypatch.setattr(fetcher_mod, "_open", _SavePageNow(rate_limited=request.param == "fake-rate-limited"))
+        monkeypatch.setattr(fetcher_mod, "_open", _SavePageNow(_FAKE_STATUS[request.param]))
     return request.param
 
 
 def test_save_page_now_contract(save_page_now: str, caplog: pytest.LogCaptureFixture) -> None:
-    """The archive either redirects to a snapshot of the URL that opens, or rate-limits with a 429."""
+    """The archive redirects to a snapshot of the URL that opens, rate-limits with a 429, or is down with a 5xx."""
     # A page few others save: example.com reaches the archive's 5 captures a day by morning.
     target = "https://github.com/simonvanlierde/sourceledger/blob/main/README.md"
     snapshot = fetcher_mod._archive({"id": "contract", "url": target}, fetcher_mod.USER_AGENT)  # noqa: SLF001
     if not snapshot:
-        assert "HTTP Error 429" in caplog.text
+        error = re.search(r"HTTP Error (\d{3})", caplog.text)
+        assert error, caplog.text
+        if save_page_now == "live" and error[1].startswith("5"):
+            pytest.skip(f"the live archive answered HTTP {error[1]}, a fault on its side, so nothing was checked")
+        assert error[1] == ("520" if save_page_now == "fake-down" else "429")
         if save_page_now == "live":
             pytest.skip("the live archive had captured this URL 5 times today, so only the 429 was checked")
         return

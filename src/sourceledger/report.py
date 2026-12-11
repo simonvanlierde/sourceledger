@@ -431,8 +431,17 @@ def is_release(path: Path) -> bool:
 def _read_package(path: Path) -> dict[str, Any]:
     """The parsed datapackage.json of a release folder or at `path`, with a list of resources."""
     file = path / DATAPACKAGE if path.is_dir() else path
+    package = _parsed(file)
+    if not isinstance(package, dict) or not isinstance(package.get("resources"), list):
+        msg = f"{file.as_posix()} has no list of resources"
+        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
+    return package
+
+
+def _parsed(file: Path) -> object:
+    """The JSON in `file`, read as `read_received` does; ValueError when it is not UTF-8 JSON of a readable depth."""
     try:
-        package = json.loads(read_received(file).decode())
+        return json.loads(read_received(file).decode())
     except UnicodeDecodeError as error:
         msg = f"{file.as_posix()} is not UTF-8 text"
         raise ValueError(msg) from error
@@ -442,10 +451,6 @@ def _read_package(path: Path) -> dict[str, Any]:
     except RecursionError as error:
         msg = f"{file.as_posix()} is nested too deeply"
         raise ValueError(msg) from error
-    if not isinstance(package, dict) or not isinstance(package.get("resources"), list):
-        msg = f"{file.as_posix()} has no list of resources"
-        raise ValueError(msg)  # noqa: TRY004  # a bad value in the file, not a bad argument type
-    return package
 
 
 def _comparison_text(value: object, field: str, label: str) -> str | None:
@@ -715,9 +720,9 @@ def report(sources: list[Source], *, processed: Path = PROCESSED, log: Path = FE
     Expected input errors raise OSError or ValueError before any HTML is returned.
     Missing fetch records and stale or changed outputs are described in the report.
     """
-    package = _read_package(processed / DATAPACKAGE)
-    resources = package["resources"]
-    if not all(isinstance(r, dict) for r in resources):
+    package = _parsed(processed / DATAPACKAGE)
+    resources = package.get("resources") if isinstance(package, dict) else None
+    if not isinstance(resources, list) or not all(isinstance(r, dict) for r in resources):
         msg = "datapackage.json needs a list of resource objects; re-run build"
         raise ValueError(msg)
     for resource in resources:

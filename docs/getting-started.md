@@ -177,7 +177,7 @@ left out and listed as `excluded`.
 
 `release` prints two lines, `skipped ro-crate: not in release_formats` and
 `skipped croissant: not in release_formats`. They are normal: the optional
-[RO-Crate](https://w3id.org/ro/crate/1.3) (research archive) and
+[RO-Crate](https://www.researchobject.org/ro-crate/specification/1.3/) (research archive) and
 [Croissant](https://docs.mlcommons.org/croissant/) (ML dataset) metadata files
 are off until you set `release_formats`; see
 [release a dataset](reference.md#release-a-dataset).
