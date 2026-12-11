@@ -21,6 +21,7 @@ request outside what the project sets out to do is closed with a link to this se
 
 ## Set up and check
 
+<<<<<<< before updating
 Use Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 The `just check` docs step uses the Python version that `docs-site/pyproject.toml` sets.
 From the checkout, install the dependencies and git hooks:
@@ -133,6 +134,15 @@ review check.
 If `just check` fails on a security fix newer than that week, add the package to
 `exclude-newer-package` under `[tool.uv]` in `pyproject.toml`, and remove it a week later
 ([how](https://github.com/simonvanlierde/project-templates/blob/main/docs/tooling.md#dependencies)).
+=======
+[DEVELOPMENT.md](../DEVELOPMENT.md) says how to install the tools, the dependencies
+and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
+formats.
+
+uv locks only releases at least a week old. If `just check` fails on
+a security fix newer than that, add the package to `exclude-newer-package` under `[tool.uv]` in `pyproject.toml`,
+and remove it a week later ([how](https://github.com/simonvanlierde/project-templates/blob/main/docs/tooling.md#dependencies)).
+>>>>>>> after updating
 
 ## Write commits and pull requests
 
@@ -156,6 +166,7 @@ If `just check` fails on a security fix newer than that week, add the package to
   **Breaking**, and put upgrade steps first under the version.
 - **The release notes** are that version's changelog section.
 
+<<<<<<< before updating
 ## Make a release
 
 The maintainer first sets `version` and `date-released` in `CITATION.cff`, runs
@@ -170,6 +181,8 @@ to sign and push the tag. [Publishing](https://github.com/simonvanlierde/project
 Before a release, list the entry points that take size-capped or user-sized input, or run hot,
 and check each has a benchmark case. Add the missing ones.
 
+=======
+>>>>>>> after updating
 ## Benchmarks
 
 A pull request that adds or changes a parser, importer, exporter or other code that takes
@@ -178,18 +191,22 @@ maximum items), so CodSpeed watches it.
 
 ## Sign off your commits
 
-Every commit in a pull request carries a `Signed-off-by:` line, which says you wrote the
+Every commit in a pull request has a `Signed-off-by:` line, which says you wrote the
 change or have the right to submit it under this project's license: the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/). `git commit -s`
 adds the line, and the commit-msg hook refuses a commit without it; after a refusal,
 `git commit -s -F .git/COMMIT_EDITMSG` commits again with the message you wrote.
 
-To add it to commits you already made, run `git fetch origin`, then
-`git rebase --signoff origin/main`. That works in a clone of this repository, where `origin`
-is the only remote. If you work from a fork, use the remote that points at this repository
-(often `upstream`) in place of `origin`. If you have not pushed the branch yet, that is all.
-If you pushed it already, update it with `git push --force-with-lease`, which refuses to
-overwrite work you have not seen. Do not use a plain `git push --force`.
+To sign off commits you already made:
+
+```sh
+git fetch origin
+git rebase --signoff origin/main
+```
+
+From a fork, use the remote pointing at this repository (often `upstream`) instead of `origin`.
+If you already pushed the branch, update it with `git push --force-with-lease`. Do not use
+plain `git push --force`, which can overwrite work you have not seen.
 
 The `dco` workflow checks every pull request, the maintainers' included, and fails on a commit without the line. Only commits a bot wrote in a pull request a bot opened are skipped.
 

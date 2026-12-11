@@ -31,8 +31,8 @@ py-matrix:
 # A mutant that no test reaches counts as missed, unless tests/mutation-baseline.txt
 # lists it. A listed one that no longer survives fails too. Slow: CI runs it weekly
 # (mutation.yml); run it by hand after writing tests. Give mutmut patterns
-# (`just py-mutation 'pkg.mod.x_name__mutmut_*'`) to mutate only those; that run skips
-# the check for listed ones. `mutmut browse` shows survivors.
+# (`just py-mutation 'pkg.mod.x_name__mutmut_*'`) to mutate only those; the check for listed
+# ones then covers only the mutants they match. `mutmut browse` shows survivors.
 
 # Plant small bugs in the package; fail on a mutant the tests miss.
 [positional-arguments]
@@ -52,25 +52,53 @@ py-mutation *names:
     new=$(comm -23 <(echo "$survivors" | sed '/^$/d') <(echo "$listed" | sed '/^$/d'))
     echo "$(echo "$survivors" | grep -c . || true) survivors; not in tests/mutation-baseline.txt:"
     echo "${new:-none}"
-    gone=
-    if [ "$#" -eq 0 ]; then
-        gone=$(comm -13 <(echo "$survivors") <(echo "$listed" | sed '/^$/d'))
-        echo "listed but no longer surviving (drop them):"
-        echo "${gone:-none}"
+    gone=$(comm -13 <(echo "$survivors") <(echo "$listed" | sed '/^$/d'))
+    if [ "$#" -gt 0 ]; then
+        # A pattern run checks only the listed mutants its patterns match.
+        gone=$(echo "$gone" | while read -r mutant; do
+            for pattern in "$@"; do
+                if [[ -n $mutant && $mutant == $pattern ]]; then echo "$mutant"; break; fi
+            done
+        done)
     fi
+    echo "listed but no longer surviving (drop them):"
+    echo "${gone:-none}"
     [ -z "$new$gone" ]
 
 # The ref is origin/main unless you give one: fast enough to run on each change. Fails
 # on a survivor not in the baseline. Run `just py-mutation` before a release, since it
-# also finds the listed ones to drop.
+# also finds the listed ones to drop. A shard K/N runs the K-th of N groups, as CI does.
 
 # The same check for the functions this branch changed since it split off a git ref.
-py-mutation-diff base='origin/main':
+py-mutation-diff base='origin/main' shard='1/1':
     #!/usr/bin/env bash
     set -euo pipefail
-    patterns=$(uv run python {{ quote(justfile_directory() / "just" / "mutation_diff.py") }} "$(git merge-base {{ quote(base) }} HEAD)")
+    merge_base=$(git merge-base {{ quote(base) }} HEAD)
+    patterns=$(uv run python {{ quote(justfile_directory() / "just" / "mutation_patterns.py") }} --since "$merge_base" --shard {{ quote(shard) }})
     if [ -z "$patterns" ]; then echo "no changed function in a mutated module"; exit 0; fi
     set -f
+    # A lone * requests an unfiltered run when mutmut selects lines from test coverage.
+    if [ "$patterns" = '*' ]; then patterns=; fi
+    {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} py-mutation $patterns
+
+# mutmut already uses every core, so CI splits the weekly run into jobs to make it shorter.
+
+# The full run in N groups balanced by mutant count: shard K/N runs the K-th, as CI does.
+py-mutation-shard shard:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    script={{ quote(justfile_directory() / "just" / "mutation_patterns.py") }}
+    # A listed mutant of a function that is gone or renamed matches no shard: the first shard checks those.
+    if [[ {{ quote(shard) }} == 1/* ]]; then
+        orphans=$(uv run python "$script" --orphans tests/mutation-baseline.txt)
+        if [ -n "$orphans" ]; then printf 'listed but matching no function (drop them):\n%s\n' "$orphans"; exit 1; fi
+    fi
+    patterns=$(uv run python "$script" --shard {{ quote(shard) }})
+    # No patterns would make py-mutation run everything.
+    if [ -z "$patterns" ]; then echo "no function in this shard"; exit 0; fi
+    set -f
+    # A lone * requests an unfiltered run when mutmut selects lines from test coverage.
+    if [ "$patterns" = '*' ]; then patterns=; fi
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} py-mutation $patterns
 
 # The profile is in tests/conftest.py. CI runs it weekly (property.yml).

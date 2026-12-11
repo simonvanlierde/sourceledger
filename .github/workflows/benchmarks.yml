@@ -49,10 +49,16 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+<<<<<<< before updating
           python-version: "3.15"
           cache-dependency-glob: uv.lock
           save-cache: false
           version: "0.13.10"
+=======
+          # A cache saved on a pull request is readable by that pull request alone.
+          save-cache: ${{ github.event_name != 'pull_request' }}
+          version: "0.13.9"
+>>>>>>> after updating
 
       - run: uv sync --locked
 
