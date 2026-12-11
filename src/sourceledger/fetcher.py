@@ -93,13 +93,16 @@ _LOCAL_ERRNOS = frozenset(
 )
 
 
-# An HTML page, lower-cased: whitespace, an XML declaration and comments, then a tag only a page starts with.
-_HTML_PAGE = re.compile(
-    rb"(?:\s|<\?xml.*?\?>|<!--.*?-->)*<(?:!doctype\s+html|html|head|body|meta|script)[\s/>]", re.DOTALL
-)
+# A tag only an HTML page starts with, once whitespace, XML declarations and comments are skipped.
+_HTML_TAG = re.compile(rb"<(?:!doctype\s+html|html|head|body|meta|script)[\s/>]", re.IGNORECASE)
 
 
-# How much of a body the HTML check reads: room for a long comment or whitespace before the first tag.
+# What may come before that tag, as (opener, closer).
+_HTML_PREAMBLE = ((b"<?xml", b"?>"), (b"<!--", b"-->"))
+
+
+# The HTML check reads 1 KiB, and up to 64 KiB when the body could still be a page: room for long comments.
+_HTML_PEEK_BYTES = 1024
 _HTML_SNIFF_BYTES = 64 * 1024
 
 
@@ -354,17 +357,35 @@ def _check_not_html(source: Source, path: Path) -> None:
         or urlsplit(source["url"]).path.lower().endswith((".htm", ".html"))
     ):
         return
+    utf16 = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     with path.open("rb") as fh:
-        head = fh.read(_HTML_SNIFF_BYTES)
-    if head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        head = fh.read(_HTML_PEEK_BYTES)
+        if head.startswith(utf16) or head.removeprefix(codecs.BOM_UTF8).lstrip()[:1] in {b"", b"<"}:
+            head += fh.read(_HTML_SNIFF_BYTES - len(head))
+    if head.startswith(utf16):
         head = head.decode("utf-16", errors="ignore").encode()  # the codec reads and drops the BOM
-    if _HTML_PAGE.match(head.removeprefix(codecs.BOM_UTF8).lower()):
+    if _is_html(head.removeprefix(codecs.BOM_UTF8)):
         path.unlink()
         msg = (
             f"{source['id']}: the server sent an HTML page, not the data file (a login, error or maintenance page?); "
             'set format = "file" in sources.toml if the page is the data'
         )
         raise ValueError(msg)
+
+
+def _is_html(head: bytes) -> bool:
+    """Whether `head`, the start of a body, is an HTML page."""
+    while True:
+        head = head.lstrip()
+        for opener, closer in _HTML_PREAMBLE:
+            if head[: len(opener)].lower() == opener:
+                end = head.find(closer)
+                if end < 0:
+                    return False
+                head = head[end + len(closer) :]
+                break
+        else:
+            return _HTML_TAG.match(head) is not None
 
 
 def _archive(source: Source, user_agent: str) -> str:

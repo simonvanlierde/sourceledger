@@ -1088,6 +1088,11 @@ _PAGES = [
     "\ufeff<!DOCTYPE html><html></html>".encode("utf-16-le"),
     "\ufeff<html></html>".encode("utf-16-be"),
     b" " * 4096 + b"<html></html>",
+    b"\xef\xbb\xbf\n<!--" + b"-" * 2000 + b"-->\n<html></html>",
+    b"<!-- a --><html><!-- b -->",
+    "\ufeff<html></html>".encode("utf-16-le") + b"x",  # cut mid-character
+    ("\ufeff" + " " * 1000 + "<html></html>").encode("utf-16-le"),
+    b'<?XML version="1.0"?><html/>',
 ]
 
 
@@ -1121,6 +1126,11 @@ def test_an_html_page_for_a_data_url_is_refused(
         ("https://example.org/data", TERMS, b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>'),
         ("https://example.org/data", TERMS, b"<headcount>3</headcount>"),
         ("https://example.org/data", TERMS, gzip.compress(_PAGE)),
+        # Each declaration could also end at a later "?>": a backtracking match would take years here.
+        ("https://example.org/data", TERMS, b"<?xml" + b"?><?xml" * 40 + b"?>data"),
+        ("https://example.org/data", TERMS, b"<!--" + b"--><!--" * 40 + b"-->data"),
+        ("https://example.org/data", TERMS, b"<!-- a comment that never ends <html>"),
+        ("https://example.org/data", TERMS, b" " * (64 * 1024 - 2) + b"<html>"),  # past the 64 KiB read
         ("https://example.org/notice", TERMS + f'\nsha256 = "{hashlib.sha256(_PAGE).hexdigest()}"', _PAGE),
         ("https://example.org/notice.HTML", TERMS, _PAGE),
         ("https://example.org/notice.htm?lang=en", TERMS, _PAGE),
