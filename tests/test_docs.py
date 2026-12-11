@@ -235,7 +235,7 @@ def _shell(script: str) -> list[int]:
     The exit code of each command; `&&` separates commands on one line, and `uvx` is dropped.
     """
     codes = []
-    for command_line in re.split(r"\n| && ", script.strip()):
+    for command_line in re.split(r"\s*&&\s*|\n", script.strip()):
         command, *args = shlex.split(command_line.removeprefix("uvx "))
         if command == "mkdir":
             Path(*args).mkdir()

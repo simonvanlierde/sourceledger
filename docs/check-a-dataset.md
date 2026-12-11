@@ -107,7 +107,9 @@ the download date and checksum of each file.
 Check both folders first, then compare them:
 
 ```sh
-uvx sourceledger verify release-v1 && uvx sourceledger verify release-v2 && uvx sourceledger revisions release-v1 release-v2
+uvx sourceledger verify release-v1 &&
+uvx sourceledger verify release-v2 &&
+uvx sourceledger revisions release-v1 release-v2
 ```
 
 It prints one line for each resource that changed, such as
