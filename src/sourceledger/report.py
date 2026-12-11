@@ -336,9 +336,31 @@ def read_received(path: Path) -> bytes:
     return data
 
 
+# Written by Finder, Explorer and Windows when someone opens the folder; none holds data. An AppleDouble
+# `._*` file can hold any bytes, so it is not here.
+_OS_JUNK = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+
+
 def _files(folder: Path) -> list[str]:
-    """Every file under `folder` but SHA256SUMS, as sorted paths with `/`."""
-    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / SUMS)
+    """Every file under `folder` but SHA256SUMS and OS junk, as sorted paths with `/`."""
+    return sorted(
+        p.relative_to(folder).as_posix()
+        for p in folder.rglob("*")
+        if p.is_file() and p != folder / SUMS and p.name not in _OS_JUNK
+    )
+
+
+def has_sums(folder: Path) -> bool:
+    """Whether `folder` has a SHA256SUMS to check; a dangling link counts, so it is reported, not skipped."""
+    return os.path.lexists(folder / SUMS)
+
+
+def _inside(file: Path, folder: Path) -> bool:
+    """Whether `file` resolves to a path in `folder`; False when it cannot be resolved."""
+    try:
+        return file.resolve().is_relative_to(folder.resolve())
+    except (OSError, ValueError, RuntimeError):  # ValueError: a NUL in the name; RuntimeError: a loop, on Python 3.12
+        return False
 
 
 def _sums_problems(folder: Path) -> list[str]:
@@ -362,7 +384,7 @@ def _sums_problems(folder: Path) -> list[str]:
         name = re.sub(r"^(?:\./)+", "", name)  # as `find . -exec sha256sum` writes it
         listed.add(name)
         file = folder / name
-        if leaves_folder(name) or not file.resolve().is_relative_to(folder.resolve()):
+        if leaves_folder(name) or not _inside(file, folder):
             problems.append(f"{path.as_posix()}: {name!r} is not a file in {folder.as_posix()}")
         elif not file.is_file():
             problems.append(f"{file.as_posix()} is listed in {SUMS} but missing")
@@ -388,7 +410,7 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
     With `external_inputs`, map each excluded source id to a local file to check against
     its published fingerprint. Without it, verify only the files shipped in the folder.
     """
-    sums = _sums_problems(folder) if (folder / SUMS).exists() else []
+    sums = _sums_problems(folder) if has_sums(folder) else []
     try:
         package = _read_package(folder / DATAPACKAGE)
     except ValueError as refused:

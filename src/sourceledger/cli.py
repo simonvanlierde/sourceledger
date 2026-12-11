@@ -57,6 +57,7 @@ from sourceledger.report import (
     attribution,
     compare_releases,
     comparison_lines,
+    has_sums,
     is_release,
     one_line,
     report,
@@ -733,7 +734,7 @@ def _revisions_stage(run: _Run) -> list[str]:
 
 def _verify_stage(run: _Run) -> list[str]:
     problems = verify(run.args.path)
-    if not (run.args.path / SUMS).exists():
+    if not has_sums(run.args.path):
         run.say(f"no {SUMS}: checked only the files {DATAPACKAGE} lists")
     return _report_problems(run, problems)
 
@@ -780,7 +781,7 @@ def _say_release(run: _Run, result: dict[str, Any]) -> None:
     for ran in result["validators"]:
         run.say(f"checked {ran['file']} with {ran['name']} {ran['version']}")
     # Zenodo keeps no folders, so a file-by-file upload loses data/ and fails verify.
-    run.say(f"upload it as one zip: python -m zipfile -c {out}.zip {out}")
+    run.say(f"upload it as one zip: python -m zipfile -c {shlex.quote(out + '.zip')} {shlex.quote(out)}")
 
 
 def _report_stage(run: _Run) -> list[str]:
