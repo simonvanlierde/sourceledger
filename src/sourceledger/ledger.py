@@ -106,10 +106,17 @@ class FetchError(OSError):
     def __init__(
         self, records: list[FetchRecord], failures: list[str], *, errors: list[Exception] | None = None
     ) -> None:
+        if errors is not None and len(errors) != len(failures):
+            msg = "errors must line up with failures, one exception per line"
+            raise ValueError(msg)
         super().__init__("\n".join(failures))
         self.records = records  # the sources that succeeded
         self.failures = failures  # one line per source that did not
         self.errors = errors or []  # the exception behind each line of `failures`, in order, when given
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # NOTE: the default replays `args`, which holds only the message, so pickle and copy would fail
+        return type(self), (self.records, self.failures), self.__dict__
 
 
 class PinMismatchError(ValueError):
@@ -119,6 +126,9 @@ class PinMismatchError(ValueError):
         super().__init__(f"{source_id}: downloaded bytes hash to {digest}, not the sha256 in sources.toml")
         self.source_id = source_id
         self.digest = digest  # what the downloaded bytes hash to
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return type(self), (self.source_id, self.digest), self.__dict__
 
 
 class FetchBusyError(OSError):

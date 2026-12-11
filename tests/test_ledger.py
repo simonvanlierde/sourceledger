@@ -1,12 +1,14 @@
 """The fetch log, the sidecar records and `record()`: what a raw file is checked against."""
 
 import contextlib
+import copy
 import errno
 import hashlib
 import io
 import json
 import logging
 import os
+import pickle
 import re
 import sys
 import tempfile
@@ -235,6 +237,39 @@ def test_fetch_error_reads_as_its_failures() -> None:
     error = ledger.FetchError([], ["a: down", "b: gone"])  # positional, as outside projects build it
     assert str(error) == "a: down\nb: gone"
     assert error.errors == []
+
+
+def _with_note(error: Exception) -> Exception:
+    error.add_note("seen in a worker")
+    return error
+
+
+@pytest.mark.parametrize("copier", [copy.copy, copy.deepcopy, lambda e: pickle.loads(pickle.dumps(e))])  # noqa: S301
+@pytest.mark.parametrize(
+    "error",
+    [
+        ledger.PinMismatchError("b", "a" * 64),
+        ledger.FetchError(
+            [], ["a: down", "b: changed"], errors=[OSError("down"), ledger.PinMismatchError("b", "c" * 64)]
+        ),
+        ledger.FetchBusyError("another fetch is already running"),
+    ],
+    ids=["pin", "fetch", "busy"],
+)
+def test_fetch_errors_survive_pickle_and_copy(error: Exception, copier: Callable[[Exception], Exception]) -> None:
+    """A worker process or a copy gets back the same error, its fields and its notes."""
+    error = _with_note(error)
+    back = copier(error)
+    assert type(back) is type(error)
+    assert str(back) == str(error)
+    assert repr(vars(back)) == repr(vars(error))
+
+
+def test_fetch_error_refuses_errors_that_do_not_line_up() -> None:
+    """The CLI pairs each failure with the exception at the same place, so the lists must match."""
+    with pytest.raises(ValueError, match="line up"):
+        ledger.FetchError([], ["a: down", "b: gone"], errors=[OSError("down")])
+    assert ledger.FetchError([], [], errors=[]).errors == []
 
 
 @pytest.mark.usefixtures("upstream")
