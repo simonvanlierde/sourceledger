@@ -38,17 +38,17 @@ og-card:
 docs-sync:
     root=$(uv workspace dir --project docs-site) && docs=$(uv workspace dir --project docs-site --package docs-site) && \
         { [ "$root" = "$docs" ] || { echo 'Exclude docs-site in [tool.uv.workspace] in the root pyproject.toml before running just docs-sync.' >&2; exit 1; }; }
-    uv lock --project docs-site --python 3.14
+    uv lock --project docs-site
 
 # Build docs/ into _docs/. --strict fails on any warning, such as a broken link.
 docs:
-    uv run --project docs-site --python 3.14 --locked --only-group docs zensical build --strict
+    uv run --project docs-site --locked --only-group docs zensical build --strict
     uv run --no-project python tests/docs_csp.py
     uv run --no-project python tests/check_docs_site.py
 
 # Serve docs/ at http://localhost:8000, rebuilt on each save.
 docs-serve:
-    uv run --project docs-site --python 3.14 --locked --only-group docs zensical serve
+    uv run --project docs-site --locked --only-group docs zensical serve
 
 # Zensical links pages to their assets with relative paths, so the check needs no base path.
 

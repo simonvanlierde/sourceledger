@@ -21,6 +21,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 ### Fixed
 
 - Adding a record to a fetch log whose lines end in a carriage return (or another line break Python's `str.splitlines` knows) no longer deletes the earlier records.
+- The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
 
 ## [0.9.0] - 2026-12-02
 
