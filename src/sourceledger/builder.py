@@ -446,8 +446,8 @@ def build_sources(
     processed.mkdir(parents=True, exist_ok=True)
     # A killed build leaves its temp files; build never runs beside another build, so none is in use.
     for stale in processed.glob(".*.part"):
-        with contextlib.suppress(OSError):  # a scanner holding it, or a directory of that name
-            stale.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # gone already, a scanner holding it, or a directory of that name
+            stale.unlink()
     written = []
     resources = []
     for source in implemented(sources):

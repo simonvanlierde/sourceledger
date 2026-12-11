@@ -964,6 +964,12 @@ def _wide_blank_xlsx() -> bytes:
     return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1) + rows))
 
 
+def _short_rows_xlsx() -> bytes:
+    """A real 1,000-column header, then rows that each fill only column A: each pads out to 1,000 cells."""
+    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 1001))
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1000) + rows))
+
+
 def _sparse_json() -> bytes:
     """Each object a new key: 3,000 columns by 3,000 rows from 40 kB."""
     return json.dumps([{f"k{n}": 1} for n in range(3000)]).encode()
@@ -971,8 +977,8 @@ def _sparse_json() -> bytes:
 
 @pytest.mark.parametrize(
     ("parser", "payload"),
-    [("xlsx", _sparse_xlsx), ("xlsx", _wide_blank_xlsx), ("json", _sparse_json)],
-    ids=["xlsx-sparse-rows", "xlsx-blank-cells", "json-sparse-keys"],
+    [("xlsx", _sparse_xlsx), ("xlsx", _short_rows_xlsx), ("xlsx", _wide_blank_xlsx), ("json", _sparse_json)],
+    ids=["xlsx-sparse-rows", "xlsx-short-rows", "xlsx-blank-cells", "json-sparse-keys"],
 )
 def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str, payload: Callable[[], bytes]) -> None:
     """max_bytes caps what a file unpacks to; a sparse table could still hold thousands of cells per byte."""
@@ -980,7 +986,11 @@ def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str,
         pytest.importorskip("openpyxl")
     data = payload()
     start = time.monotonic()
-    with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "):
+    with pytest.raises(
+        ValueError,
+        match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "
+        r"a table this sparse is refused \(pass your own parser to build if it is expected\)$",
+    ):
         builder_mod.parse_source({"id": "x", "format": parser}, data)
     # Refused as it is read, not after the table is built: the old code took seconds and hundreds of MiB.
     # Mutation testing traces every call, so its runs only check the refusal.
@@ -996,6 +1006,27 @@ def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
     columns, table = builder_mod.parse_xlsx({"id": "x"}, payload)
     assert time.monotonic() - start < 10 or "MUTANT_UNDER_TEST" in os.environ
     assert (columns, len(table), table[0]) == (["c1"], 9999, {"c1": "1"})
+
+
+def test_the_cell_budget_allows_exactly_8_cells_per_byte() -> None:
+    builder_mod._check_cells({"id": "x"}, 80, 10)  # noqa: SLF001
+    with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its 10-byte file; "):
+        builder_mod._check_cells({"id": "x"}, 81, 10)  # noqa: SLF001
+
+
+def test_empty_excel_cells_at_the_end_of_a_row_are_not_columns() -> None:
+    """A styled empty cell is in the file but holds nothing: right of the header it is no column, and no stray cell."""
+    pytest.importorskip("openpyxl")
+    empty = "".join(f'<c r="{column}1" s="1"/>' for column in "CDE")
+    header = _header(2).replace("c1", "a").replace("c2", "b").replace("</row>", f"{empty}</row>")
+    row = '<row r="2"><c r="A2"><v>1</v></c><c r="D2" s="1"/></row>'
+    payload = _crafted_xlsx(_SHEET.format(dimension="", rows=header + row))
+    assert builder_mod.parse_xlsx({"id": "x"}, payload) == (["a", "b"], [{"a": "1", "b": ""}])
+
+
+def test_a_sheet_with_no_rows_is_an_empty_table() -> None:
+    pytest.importorskip("openpyxl")
+    assert builder_mod.parse_xlsx({"id": "x"}, _crafted_xlsx(_SHEET.format(dimension="", rows=""))) == ([], [])
 
 
 def test_an_excel_row_past_the_last_one_excel_has_is_refused() -> None:
@@ -1044,6 +1075,7 @@ def test_excel_date_time_and_duration_cells_are_iso_8601(tmp_path: Path, value: 
 
 def test_a_fraction_of_a_second_keeps_its_digits() -> None:
     assert builder_mod._cell(timedelta(seconds=1, microseconds=500)) == "PT1.0005S"  # noqa: SLF001
+    assert builder_mod._cell(timedelta(0)) == "PT0S"  # noqa: SLF001
 
 
 def test_build_only_refuses_an_unreadable_package(upstream: Path, tmp_path: Path) -> None:
@@ -1075,6 +1107,9 @@ def test_build_removes_temp_files_a_killed_build_left() -> None:
     stale.write_bytes(b"half a table")
     kept = processed / "notes.part"
     kept.write_text("mine", encoding="utf-8")
+    folder = processed / ".folder.part"  # unlink refuses a directory; build goes on
+    folder.mkdir()
     assert _run("build") == [0]
+    assert folder.is_dir()
     assert not stale.exists()
     assert kept.read_text(encoding="utf-8") == "mine"
