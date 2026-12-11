@@ -1,6 +1,7 @@
 """The package's modules depend downward only, and only `fetch` touches the network."""
 
 import ast
+import os
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,8 @@ def _missing_encoding(call: ast.Call) -> bool:
 )
 def test_text_files_are_opened_as_utf_8(path: Path) -> None:
     """Windows on Python 3.14 decodes text in the locale code page (cp1252) unless told otherwise."""
+    if path.is_relative_to(SRC) and os.environ.get("MUTANT_UNDER_TEST"):
+        pytest.skip("mutmut's copy of src/ holds every mutant, including ones that drop encoding=")
     tree = ast.parse(path.read_text(encoding="utf-8"))
     missing = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and _missing_encoding(node)]
     assert not missing, f"{path.name}: no encoding= at lines {missing}"
