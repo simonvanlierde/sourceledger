@@ -15,7 +15,7 @@ import zipfile
 import zlib
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path, PurePosixPath
 from typing import IO, TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -68,6 +68,29 @@ _PARQUET_BATCH_ROWS = 10_000
 
 
 _GZIP_MAGIC = b"\x1f\x8b"
+
+
+# The most cells a JSON or Excel table may hold per byte its file unpacks to. Ordinary tables hold
+# under 6, even JSON records using 5 of 300 keys; a crafted file can ask for thousands.
+_CELLS_PER_BYTE = 8
+
+# The most characters of cell text an Excel table may hold per byte of its sheet and shared
+# strings parts. Each cell that refers to a shared string repeats it; a label repeated down a
+# column stays under 1.
+_TEXT_PER_BYTE = 8
+
+
+# A zip member or gunzipped JSON may unpack to at most this many times its packed size once it
+# is past _PACKED_FLOOR bytes, Apache POI's default. Padding that packs to nothing would otherwise
+# lift the cell budget, and one shared string can fill a whole column. Ordinary workbooks pack about 10x.
+_PACKED_RATIO = 100
+_PACKED_FLOOR = 1 << 20
+
+# How a refused but genuine file can still be read, as docs/recipes.md shows.
+_WAY_PAST = "(read it with your own parser, sourceledger.entry(parse=...), if it is expected)"
+
+
+_EXCEL_ROWS = 1_048_576
 
 
 # Reads one raw file as its columns and rows. `parse_source` is the default. A cell may be any
@@ -201,8 +224,12 @@ def _cell(value: object) -> str:
             return ""
         case str():
             return value
-        case datetime() | date():
+        case datetime() | date() | time():
             return value.isoformat()
+        case timedelta():  # an ISO 8601 duration in seconds, as a Frictionless duration field reads it
+            sign = "-" if value < timedelta(0) else ""
+            seconds, micro = divmod(abs(value) // timedelta(microseconds=1), 1_000_000)
+            return f"{sign}PT{seconds}{f'.{micro:06d}'.rstrip('0') if micro else ''}S"
         case _:  # booleans as true/false, nested values as JSON text
             return _json_text(value)
 
@@ -227,9 +254,13 @@ def parse_json(source: Source, payload: bytes) -> tuple[list[str], list[dict[str
 
     A key an object lacks is an empty cell. Numbers are kept as written, and nested values
     as JSON text. Raises ValueError for a file that is not UTF-8, anything but an array of
-    objects, or one nested too deeply to read.
+    objects, one nested too deeply to read, a gzip that unpacks to over 100 times its size, or
+    one so sparse that its table would hold more than 8 cells per byte of its text.
     """
-    payload = _maybe_gunzip(source, payload)
+    text = _maybe_gunzip(source, payload)
+    if payload[:2] == _GZIP_MAGIC:
+        _check_packing(source, "the gzip", len(text), len(payload))
+    payload = text
     # From 3.14 the reader's depth limit follows the stack size, so a deep value can load and
     # then overflow while its cell is written: both steps are covered.
     try:
@@ -238,6 +269,8 @@ def parse_json(source: Source, payload: bytes) -> tuple[list[str], list[dict[str
             msg = f"{source['id']}: expected a JSON array of objects"
             raise ValueError(msg)
         columns = list(dict.fromkeys(key for item in data for key in item))
+        # Whitespace around the array holds no cell, so it buys none.
+        _check_cells(source, len(columns) * len(data), len(payload.strip()))
         for index, item in enumerate(data):
             data[index] = {column: _cell(item.get(column)) for column in columns}
     except RecursionError as error:
@@ -254,7 +287,9 @@ def parse_xlsx(source: Source, payload: bytes) -> tuple[list[str], list[dict[str
     empty CSV field. Needs the `xlsx` extra: `uv add 'sourceledger[xlsx]'`.
 
     Raises ValueError for a file that is not a workbook, one that expands past the source's
-    `max_bytes`, a missing sheet, a repeated column name, or a cell right of the header.
+    `max_bytes`, a part over 1 MiB that unpacks to over 100 times its size, a missing sheet,
+    a repeated column name, a cell right of the header, or a sheet so sparse that its table
+    would hold more than 8 cells per byte its sheet part unpacks to.
     """
     try:
         import openpyxl  # noqa: PLC0415  # an optional extra, imported only when a source needs it
@@ -266,49 +301,100 @@ def parse_xlsx(source: Source, payload: bytes) -> tuple[list[str], list[dict[str
     try:
         # The sizes the zip declares bound what it can expand to: reading past one fails its check.
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            expanded = sum(info.file_size for info in archive.infolist())
+            members = archive.infolist()
     except zipfile.BadZipFile as error:
         msg = f"{source['id']}: not a readable Excel workbook ({error})"
         raise ValueError(msg) from error
-    if expanded > cap:
+    if sum(info.file_size for info in members) > cap:
         msg = f"{source['id']}: decompresses past {cap} bytes; raise max_bytes in sources.toml if expected"
         raise ValueError(msg)
+    # Before openpyxl reads any part: it loads styles and shared strings whole.
+    for info in members:
+        _check_packing(source, info.filename, info.file_size, info.compress_size)
     try:
-        rows = _sheet_rows(source, openpyxl.load_workbook(io.BytesIO(payload), read_only=True, data_only=True))
+        workbook = openpyxl.load_workbook(io.BytesIO(payload), read_only=True, data_only=True)
+        return _sheet_table(source, workbook, {info.filename: info.file_size for info in members})
     except (zipfile.BadZipFile, KeyError, InvalidFileException) as error:  # a missing part reads as KeyError
         msg = f"{source['id']}: not a readable Excel workbook ({error})"
         raise ValueError(msg) from error
-    if not rows:
-        return [], []
-    header = rows[0][1]
-    width = len(header)
-    while width and header[width - 1] is None:
-        width -= 1
-    columns = [_cell(cell) for cell in header[:width]]
-    _check_columns(source, columns)
-    table = []
-    for number, row in rows[1:]:
-        if any(cell is not None for cell in row[width:]):
-            msg = f"{source['id']}: row {number} has more cells than the header"
-            raise ValueError(msg)
-        table.append({column: _cell(cell) for column, cell in itertools.zip_longest(columns, row[:width])})
-    return columns, table
 
 
-def _sheet_rows(source: Source, workbook: Any) -> list[tuple[int, tuple[object, ...]]]:  # noqa: ANN401  # openpyxl is optional
-    """The sheet's rows that are not fully empty, each with its row number, and the workbook closed."""
+def _sheet_table(source: Source, workbook: Any, sizes: dict[str, int]) -> tuple[list[str], list[dict[str, str]]]:  # noqa: ANN401  # openpyxl is optional
+    """The sheet's columns and its rows that are not fully empty, each checked as it is read; closes the workbook.
+
+    `sizes` holds each zip member's unpacked size: the cell budget counts the sheet's own part only,
+    and the text budget the sheet and the shared strings.
+    """
     try:
         if (name := source.get("sheet")) is not None and name not in workbook.sheetnames:
             msg = f"{source['id']}: no sheet {name!r}; the workbook has {workbook.sheetnames}"
             raise ValueError(msg)
         sheet = workbook[name] if name is not None else workbook.worksheets[0]
-        return [
-            (number, row)
-            for number, row in enumerate(sheet.iter_rows(values_only=True), start=1)
-            if any(cell is not None for cell in row)
-        ]
+        # The <dimension> tag is the file's own claim; trusted, it pads every row to its width.
+        sheet.reset_dimensions()
+        size = sizes[sheet._worksheet_path]  # noqa: SLF001  # openpyxl names the part only here
+        # NOTE: shared strings at another path count as 0, a tighter budget, not a looser one.
+        text_size = size + sizes.get("xl/sharedStrings.xml", 0)
+        columns: list[str] = []
+        width = cells = text = 0
+        table = []
+        for number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+            # Rows between two in the file are made empty, one at a time.
+            if number > _EXCEL_ROWS:
+                msg = f"{source['id']}: row {number} is past Excel's last row, {_EXCEL_ROWS}"
+                raise ValueError(msg)
+            filled = any(cell is not None for cell in row)
+            # The cells openpyxl made, or, for a row kept, the cells the table will hold.
+            cells += max(len(row), width) if filled else len(row)
+            _check_cells(source, cells, size)
+            if not filled:
+                continue
+            if not width:  # the header: the first row that is not empty
+                width = len(row)
+                while row[width - 1] is None:
+                    width -= 1
+                columns = [_cell(cell) for cell in row[:width]]
+                _check_columns(source, columns)
+            elif any(cell is not None for cell in row[width:]):
+                msg = f"{source['id']}: row {number} has more cells than the header"
+                raise ValueError(msg)
+            else:
+                table.append({column: _cell(cell) for column, cell in itertools.zip_longest(columns, row[:width])})
+                text += sum(map(len, table[-1].values()))
+                _check_text(source, text, text_size)
+        return columns, table
     finally:
         workbook.close()
+
+
+def _check_cells(source: Source, cells: int, size: int) -> None:
+    """Refuse a table of more than `_CELLS_PER_BYTE` cells per byte of the file it is read from."""
+    if cells > _CELLS_PER_BYTE * size:
+        msg = (
+            f"{source['id']}: the table holds over {_CELLS_PER_BYTE} cells per byte of its {size}-byte file; "
+            f"a table this sparse is refused {_WAY_PAST}"
+        )
+        raise ValueError(msg)
+
+
+def _check_text(source: Source, text: int, size: int) -> None:
+    """Refuse an Excel table of more than `_TEXT_PER_BYTE` characters per byte of its sheet and shared strings."""
+    if text > _TEXT_PER_BYTE * size:
+        msg = (
+            f"{source['id']}: the table's text passes {_TEXT_PER_BYTE} characters per byte of its "
+            f"{size}-byte sheet and shared strings; a table this repetitive is refused {_WAY_PAST}"
+        )
+        raise ValueError(msg)
+
+
+def _check_packing(source: Source, part: str, unpacked: int, packed: int) -> None:
+    """Refuse a part past `_PACKED_FLOOR` bytes that unpacks to over `_PACKED_RATIO` times its packed size."""
+    if unpacked > _PACKED_FLOOR and unpacked > _PACKED_RATIO * packed:
+        msg = (
+            f"{source['id']}: {part} unpacks to {unpacked} bytes from {packed}, over {_PACKED_RATIO} times; "
+            f"a file this compressed is refused {_WAY_PAST}"
+        )
+        raise ValueError(msg)
 
 
 _PARSERS: dict[str, Callable[[Source, bytes], tuple[list[str], list[dict[str, str]]]]] = {
@@ -408,7 +494,7 @@ def build_sources(
     for source in implemented(chosen):
         _check_table_fields(source)
     selected = {s["id"] for s in chosen}
-    earlier = {} if only is None else _listed(processed / DATAPACKAGE)
+    earlier = {} if only is None else _listed(processed / DATAPACKAGE, strict=True)
     processed.mkdir(parents=True, exist_ok=True)
     written = []
     resources = []
@@ -542,12 +628,25 @@ def _write_cells(
     return count
 
 
-def _listed(path: Path) -> dict[str, Any]:
-    """The resources a data package lists, by name: none when it is missing or unreadable."""
+def _listed(path: Path, *, strict: bool = False) -> dict[str, Any]:
+    """The resources a data package lists, by name: none when it is missing, or unreadable unless `strict`.
+
+    With `strict`, an unreadable package, or one that is not an object with a list of resources,
+    raises ValueError: a build of some sources writes the others' entries back from it, so
+    reading it as empty would drop them.
+    """
     try:
         package = json.loads(path.read_text(encoding="utf-8"))
-    except _UNUSABLE:
+        if strict and not (isinstance(package, dict) and isinstance(package.get("resources"), list)):
+            msg = "not an object with a list of resources"
+            raise ValueError(msg)
+    except FileNotFoundError:
         return {}
+    except (*_UNUSABLE, RecursionError) as error:
+        if not strict:
+            return {}
+        msg = f"{path.as_posix()} is not readable ({error}); build every source to write it again"
+        raise ValueError(msg) from error
     return _by_name(package)
 
 
