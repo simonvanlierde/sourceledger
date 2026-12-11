@@ -1235,3 +1235,33 @@ def test_validate_checks_the_package_name_only_when_given() -> None:
         "data/processed/datapackage.json names the package 'built-name', not 'other'; re-run build",
         "data/processed/datapackage.json lists [], not the implemented sources ['example']; re-run build",
     ]
+
+
+@pytest.mark.parametrize(
+    ("at_top", "in_data", "expected"),
+    [
+        (["a.csv", "b.csv"], [], True),  # uploaded file by file: data/ is gone
+        (["a.csv"], ["b.csv"], True),  # only the missing ones need to be at the top
+        (["a.csv"], [], False),  # b.csv is nowhere
+        ([], ["a.csv", "b.csv"], False),  # nothing is missing
+        (["a.csv", "b.csv", "c.csv"], [], False),  # c.csv is listed outside data/, and missing
+    ],
+)
+def test_flattened_needs_every_missing_data_file_at_the_top(
+    tmp_path: Path, at_top: list[str], in_data: list[str], *, expected: bool
+) -> None:
+    paths = ["data/a.csv", "data/b.csv", *(["sub/c.csv"] if "c.csv" in at_top else [])]
+    package = {"resources": [*({"path": p} for p in [*paths, "../outside.csv"]), {"path": 5}, "not a resource"]}
+    (tmp_path / "datapackage.json").write_text(json.dumps(package), encoding="utf-8")
+    (tmp_path / "data").mkdir()
+    for name in at_top:
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    for name in in_data:
+        (tmp_path / "data" / name).write_text("x", encoding="utf-8")
+    assert report_mod.flattened(tmp_path) is expected
+
+
+def test_flattened_is_false_for_a_folder_verify_cannot_read(tmp_path: Path) -> None:
+    assert report_mod.flattened(tmp_path) is False
+    (tmp_path / "datapackage.json").write_text("[]", encoding="utf-8")
+    assert report_mod.flattened(tmp_path) is False

@@ -426,6 +426,22 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
     return problems + sums
 
 
+def flattened(folder: Path) -> bool:
+    """Whether each resource file missing from `folder` is a `data/` file that sits at the top of the folder instead.
+
+    Zenodo keeps no folders, so a release uploaded file by file rather than as one zip loses `data/`.
+    """
+    try:
+        resources = _read_package(folder)["resources"]
+    except (OSError, ValueError):
+        return False
+    names = [r.get("path") for r in resources if isinstance(r, dict)]
+    missing = [
+        PurePosixPath(n) for n in names if isinstance(n, str) and not leaves_folder(n) and not (folder / n).is_file()
+    ]
+    return bool(missing) and all(p.parent == PurePosixPath("data") and (folder / p.name).is_file() for p in missing)
+
+
 def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
     """Compare two releases by their metadata: which resources and excluded inputs were added, removed or changed.
 

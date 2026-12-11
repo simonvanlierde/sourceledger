@@ -60,6 +60,7 @@ from sourceledger.report import (
     attribution,
     compare_releases,
     comparison_lines,
+    flattened,
     has_sums,
     is_release,
     one_line,
@@ -811,7 +812,13 @@ def _verify_stage(run: _Run) -> list[str]:
     problems = verify(run.args.path)
     if not has_sums(run.args.path):
         run.say(f"no {SUMS}: checked only the files {DATAPACKAGE} lists")
-    return _report_problems(run, problems)
+    _report_problems(run, problems)
+    if flattened(run.args.path):
+        run.say(
+            "help: the missing files are at the top of the folder, not in data/, as a file-by-file upload leaves them; "
+            "upload the release as one zip"
+        )
+    return problems
 
 
 def _release_stage(run: _Run) -> list[str]:

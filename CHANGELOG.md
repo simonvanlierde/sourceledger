@@ -18,6 +18,8 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Added
 
+- `sourceledger.PinMismatchError`, the `ValueError` `fetch` raises for downloaded bytes that miss the `sha256` pin in `sources.toml`. It names the source (`source_id`) and what the bytes hash to (`digest`). `FetchError.errors` holds the exception behind each line of `FetchError.failures`, so you can tell a pin mismatch from a download that failed without reading the message.
+- `verify DIR` adds a hint to upload the release as one zip when each missing file of `data/` sits at the top of `DIR` instead, as after a file-by-file upload to Zenodo.
 - A docs page for someone who received a dataset: [Check a dataset you received](docs/check-a-dataset.md) goes from a DOI to a checked folder, says what each `verify` problem line means and where the source terms are, and gives producers a data availability sentence. The old section in Safe use now points to it.
 
 ### Changed

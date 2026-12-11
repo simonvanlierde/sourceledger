@@ -77,6 +77,7 @@ release-v1: resource 'data/co2.csv' is missing
 release-v1/data/co2.csv is listed in SHA256SUMS but missing
 release-v1/co2.csv is not listed in SHA256SUMS
 3 problems
+help: the missing files are at the top of the folder, not in data/, as a file-by-file upload leaves them; upload the release as one zip
 ```
 
 The files were uploaded one by one, so the `data/` folder was lost. Move the data files into
