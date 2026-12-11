@@ -141,6 +141,4 @@ sourceledger.report.x_report__mutmut_198  _url treats None like "", so the defau
 sourceledger.report.x_report__mutmut_200  dict.get without a default returns None, which _url treats like ""
 sourceledger.report.x_report__mutmut_233  dict.get without a default returns None, which _url treats like ""
 sourceledger.report.x_report__mutmut_235  dict.get without a default returns None, which _url treats like ""
-sourceledger.report.x_status__mutmut_3  an empty source list prints nothing, whatever the width
-sourceledger.report.x_status__mutmut_6  an empty source list prints nothing, whatever the width
 sourceledger.report.x_validate__mutmut_22  the first addition to an empty list
