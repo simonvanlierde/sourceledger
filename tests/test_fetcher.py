@@ -264,6 +264,16 @@ def test_a_pin_is_compared_as_given_by_a_library_caller(upstream: Path, tmp_path
         ledger.verified(source, raw=raw)
 
 
+def test_each_failure_keeps_its_exception_in_order(upstream: Path, tmp_path: Path) -> None:
+    """FetchError.errors lines up with failures, so a caller can tell a pin mismatch from a download error."""
+    pinned = {"id": "pinned", "status": "implemented", "url": upstream.as_uri(), "sha256": "0" * 64}
+    gone = {"id": "gone", "status": "implemented", "url": (tmp_path / "gone.csv").as_uri()}
+    with pytest.raises(ledger.FetchError) as caught:
+        fetcher_mod.fetch([gone, pinned], raw=tmp_path / "raw", log=tmp_path / "log.jsonl")
+    assert [type(e) for e in caught.value.errors] == [urllib.error.URLError, sourceledger.PinMismatchError]
+    assert len(caught.value.failures) == 2
+
+
 @pytest.mark.parametrize("line", ["[1]", "{}"])
 @pytest.mark.usefixtures("upstream")
 def test_a_log_line_that_is_not_a_record_breaks_only_fetch(line: str, capsys: pytest.CaptureFixture[str]) -> None:
