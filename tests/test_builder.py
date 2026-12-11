@@ -1093,6 +1093,14 @@ def test_an_excel_dimension_tag_does_not_widen_the_rows(monkeypatch: pytest.Monk
     assert set(widths) == {1}
 
 
+def test_a_part_may_pack_up_to_100_times_once_past_1_mib() -> None:
+    floor = 1 << 20
+    builder_mod._check_packing({"id": "x"}, "p", floor, 1)  # noqa: SLF001
+    builder_mod._check_packing({"id": "x"}, "p", 1_100_000, 11_000)  # noqa: SLF001
+    with pytest.raises(ValueError, match=r"^x: p unpacks to 1100001 bytes from 11000, over 100 times; "):
+        builder_mod._check_packing({"id": "x"}, "p", 1_100_001, 11_000)  # noqa: SLF001
+
+
 def test_the_cell_budget_allows_exactly_8_cells_per_byte() -> None:
     builder_mod._check_cells({"id": "x"}, 80, 10)  # noqa: SLF001
     with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its 10-byte file; "):
@@ -1163,13 +1171,16 @@ def test_a_fraction_of_a_second_keeps_its_digits() -> None:
     assert builder_mod._cell(timedelta(0)) == "PT0S"  # noqa: SLF001
 
 
+_NO_RESOURCES = "not an object with a list of resources"
+
+
 @pytest.mark.parametrize(
-    "damage",
+    ("damage", "reason"),
     [
-        lambda text: text[:-20],
-        lambda _: b"[" * 200_000,
+        (lambda text: text[:-20], ".*"),
+        (lambda _: b"[" * 200_000, ".*"),
         *(
-            lambda _, shape=shape: shape
+            (lambda _, shape=shape: shape, _NO_RESOURCES)
             for shape in (b"[]", b"null", b"{}", b'{"resources": {}}', b'{"resources": 5}', b'{"name": "x"}')
         ),
     ],
@@ -1185,7 +1196,7 @@ def test_a_fraction_of_a_second_keeps_its_digits() -> None:
     ],
 )
 def test_build_only_refuses_an_unreadable_package(
-    upstream: Path, tmp_path: Path, damage: Callable[[bytes], bytes]
+    upstream: Path, tmp_path: Path, damage: Callable[[bytes], bytes], reason: str
 ) -> None:
     """Built over a damaged datapackage.json, a partial build would drop every source it did not build."""
     other = upstream.with_name("b.csv")
@@ -1196,7 +1207,7 @@ def test_build_only_refuses_an_unreadable_package(
     damaged = damage(package.read_bytes())
     package.write_bytes(damaged)
     with pytest.raises(
-        ValueError, match=r"^data/processed/datapackage\.json is not readable \(.*\); build every source"
+        ValueError, match=rf"^data/processed/datapackage\.json is not readable \({reason}\); build every source"
     ):
         builder_mod.build(manifest_mod.load_manifest(), only=["a"])
     assert package.read_bytes() == damaged
