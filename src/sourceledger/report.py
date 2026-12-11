@@ -427,10 +427,12 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
 
 
 def flattened(folder: Path) -> bool:
-    """Whether each resource file missing from `folder` is a `data/` file that sits at the top of the folder instead.
+    """Whether `folder` has no `data/` and each resource file missing from it is a `data/` file at its top instead.
 
     Zenodo keeps no folders, so a release uploaded file by file rather than as one zip loses `data/`.
     """
+    if (folder / "data").is_dir():
+        return False
     try:
         resources = _read_package(folder)["resources"]
     except (OSError, ValueError):

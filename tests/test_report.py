@@ -1240,23 +1240,26 @@ def test_validate_checks_the_package_name_only_when_given() -> None:
 @pytest.mark.parametrize(
     ("at_top", "in_data", "expected"),
     [
-        (["a.csv", "b.csv"], [], True),  # uploaded file by file: data/ is gone
-        (["a.csv"], ["b.csv"], True),  # only the missing ones need to be at the top
-        (["a.csv"], [], False),  # b.csv is nowhere
+        (["a.csv", "b.csv"], None, True),  # uploaded file by file: data/ is gone
+        (["a.csv", "b.csv"], [], False),  # data/ is still there, so the upload kept folders
+        (["a.csv"], ["b.csv"], False),  # a.csv was deleted from data/, not flattened
+        (["a.csv"], None, False),  # b.csv is nowhere
         ([], ["a.csv", "b.csv"], False),  # nothing is missing
-        (["a.csv", "b.csv", "c.csv"], [], False),  # c.csv is listed outside data/, and missing
+        (["a.csv", "b.csv", "c.csv"], None, False),  # c.csv is listed outside data/, and missing
     ],
 )
-def test_flattened_needs_every_missing_data_file_at_the_top(
-    tmp_path: Path, at_top: list[str], in_data: list[str], *, expected: bool
+def test_flattened_needs_every_missing_data_file_at_the_top_and_no_data_folder(
+    tmp_path: Path, at_top: list[str], in_data: list[str] | None, *, expected: bool
 ) -> None:
+    """`in_data` None means the folder has no data/ at all."""
     paths = ["data/a.csv", "data/b.csv", *(["sub/c.csv"] if "c.csv" in at_top else [])]
     package = {"resources": [*({"path": p} for p in [*paths, "../outside.csv"]), {"path": 5}, "not a resource"]}
     (tmp_path / "datapackage.json").write_text(json.dumps(package), encoding="utf-8")
-    (tmp_path / "data").mkdir()
+    if in_data is not None:
+        (tmp_path / "data").mkdir()
     for name in at_top:
         (tmp_path / name).write_text("x", encoding="utf-8")
-    for name in in_data:
+    for name in in_data or []:
         (tmp_path / "data" / name).write_text("x", encoding="utf-8")
     assert report_mod.flattened(tmp_path) is expected
 
