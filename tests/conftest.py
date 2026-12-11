@@ -113,6 +113,12 @@ def golden(request: pytest.FixtureRequest) -> Callable[[str, str], None]:
     return check
 
 
+# A busy host can slow one example past the default 200 ms deadline. CI's "ci" profile has
+# no deadline either.
+if settings.get_current_profile_name() == "default":
+    settings.register_profile("local", deadline=None)
+    settings.load_profile("local")
+
 # `just py-property` runs the tests under this profile. A new profile copies the loaded one,
 # which in CI is Hypothesis's derandomized "ci" profile: derandomize=False makes each weekly
 # run draw new inputs, and print_blob prints how to replay a failure.
