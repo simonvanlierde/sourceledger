@@ -161,7 +161,7 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
     _check_name(manifest.get("name"))
     sources = manifest.get("source", [])
     if not isinstance(sources, list) or not all(isinstance(s, dict) and isinstance(s.get("id"), str) for s in sources):
-        msg = "sources.toml: every [[source]] needs a string id"
+        msg = f"{path.as_posix()}: every [[source]] needs a string id"
         raise ValueError(msg)
     # The starter's example is commented out: fetch would do nothing and build an empty package.
     if not sources:
@@ -169,22 +169,22 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
         raise ValueError(msg)
     _check_ids([s["id"] for s in sources])
     if no_url := [s["id"] for s in implemented(sources) if not isinstance(s.get("url"), str)]:
-        msg = f"implemented sources {no_url} in sources.toml have no url"
+        msg = f"implemented sources {no_url} in {path.as_posix()} have no url"
         raise ValueError(msg)
     # Not isinstance: bool is an int subclass, so `max_bytes = true` would pass as a 1-byte cap.
     caps = {s["id"]: s.get("max_bytes", _MAX_BYTES) for s in sources}
     if bad_cap := [i for i, cap in caps.items() if type(cap) is not int or cap < 1]:
-        msg = f"sources {bad_cap} in sources.toml need max_bytes to be a positive whole number"
+        msg = f"sources {bad_cap} in {path.as_posix()} need max_bytes to be a positive whole number"
         raise ValueError(msg)
     if bad_archive := [s["id"] for s in sources if not isinstance(s.get("archive", False), bool)]:
-        msg = f"sources {bad_archive} in sources.toml need archive to be true or false"
+        msg = f"sources {bad_archive} in {path.as_posix()} need archive to be true or false"
         raise ValueError(msg)
     if bad_timeout := [
         s["id"]
         for s in sources
         if type(timeout := s.get("timeout_s", _BUDGET_S)) not in (int, float) or not 0 < timeout <= sys.float_info.max
     ]:
-        msg = f"sources {bad_timeout} in sources.toml need timeout_s to be a positive finite number"
+        msg = f"sources {bad_timeout} in {path.as_posix()} need timeout_s to be a positive finite number"
         raise ValueError(msg)
     for source in sources:
         _check_keys(source)
@@ -375,7 +375,7 @@ def runnable(sources: list[Source], only: Collection[str] | None) -> list[Source
     """
     chosen = select(sources, only)
     if only is not None and (idle := [s["id"] for s in chosen if s.get("status") != IMPLEMENTED]):
-        msg = f'ids {idle} in sources.toml are unimplemented; set status = "implemented" to fetch or build them'
+        msg = f'ids {idle} are unimplemented; set status = "implemented" to fetch or build them'
         raise ValueError(msg)
     return implemented(chosen)
 

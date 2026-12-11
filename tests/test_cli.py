@@ -148,7 +148,7 @@ def test_an_unknown_only_id_is_a_usage_error(capsys: pytest.CaptureFixture[str])
 
 
 _LATER = '[[source]]\nid = "later"\nstatus = "unimplemented"\n'
-_UNIMPLEMENTED = "ids ['later'] in sources.toml are unimplemented; set status = \"implemented\" to fetch or build them"
+_UNIMPLEMENTED = "ids ['later'] are unimplemented; set status = \"implemented\" to fetch or build them"
 
 
 @pytest.mark.parametrize("argv", [["fetch"], ["fetch", "--dry-run"], ["build"], ["build", "--dry-run"]])
@@ -162,6 +162,29 @@ def test_only_an_unimplemented_source_is_a_usage_error(argv: list[str], capsys: 
         f"error: {_UNIMPLEMENTED}\nhelp: run `sourceledger status` to list the source ids\n"
     )
     assert not Path("data").exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "argv"),
+    [
+        ("[[source]]\nid = 1\n", []),
+        ('[[source]]\nid = "a"\nstatus = "implemented"\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\nmax_bytes = 0\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\ntimeout_s = 0\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\narchive = 1\n', []),
+        (_LATER, ["--only", "later"]),
+    ],
+)
+def test_a_manifest_error_names_the_manifest_given(
+    text: str, argv: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With --manifest other.toml, an error that says "sources.toml" sends the user to the wrong file."""
+    monkeypatch.chdir(tmp_path)
+    Path("other.toml").write_text(text, encoding="utf-8")
+    assert main(["fetch", "--manifest", "other.toml", *argv]) in {2, 3}
+    err = capsys.readouterr().err
+    assert "sources.toml" not in err
+    assert "other.toml" in err or argv
 
 
 @pytest.mark.parametrize("stage", [fetcher_mod.fetch_sources, builder_mod.build_sources])

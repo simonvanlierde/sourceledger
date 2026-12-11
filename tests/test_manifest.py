@@ -677,7 +677,9 @@ def test_manifest_errors_are_exact(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_a_source_without_a_string_id_is_named_exactly(tmp_path: Path) -> None:
     manifest = tmp_path / "sources.toml"
     manifest.write_text("[[source]]\nid = 1\n", encoding="utf-8", newline="")
-    with pytest.raises(ValueError, match=r"^sources.toml: every \[\[source\]\] needs a string id$"):
+    with pytest.raises(
+        ValueError, match=rf"^{re.escape(manifest.as_posix())}: every \[\[source\]\] needs a string id$"
+    ):
         manifest_mod.load_manifest(manifest)
 
 
