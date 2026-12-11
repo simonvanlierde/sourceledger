@@ -231,6 +231,7 @@ the other resources and their revisions. Dataset releases preserve this field.
   and `desktop.ini`, at any depth. A `._*` file can hold any bytes, so it is still a problem.
   Without `SHA256SUMS`, it says it checked only the files `datapackage.json` lists. It prints
   one line per problem and exits 1 if there are any. It needs no `sources.toml` and no network.
+  [Check a dataset you received](check-a-dataset.md) walks a recipient through it.
 
 ## Options, output and exit codes
 

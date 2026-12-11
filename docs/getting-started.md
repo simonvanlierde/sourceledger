@@ -183,7 +183,7 @@ are off until you set `release_formats`; see
 [release a dataset](reference.md#release-a-dataset).
 
 Use `release --check` on a folder you made, as above. For a folder someone sent you, use `verify`: it works
-offline and needs no manifest. [Check a dataset you downloaded](secure-use.md#check-a-dataset-you-downloaded)
+offline and needs no manifest. [Check a dataset you received](check-a-dataset.md)
 explains both.
 
 ## In Python
@@ -213,4 +213,4 @@ Each row carries `source_id`, `source_url`, `retrieved_at`, `vintage` and `raw_s
 beside the source's own columns. [Python API](api.md) lists every public function.
 
 For your own sources, use the [manifest and command reference](reference.md).
-To check a dataset someone sent you, follow [offline verification](secure-use.md#check-a-dataset-you-downloaded).
+To check a dataset someone sent you, follow [check a dataset you received](check-a-dataset.md).

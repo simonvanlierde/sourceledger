@@ -44,8 +44,9 @@ The [font notices](docs/assets/fonts/README.md) sit beside the local font files.
 
 ## Reading and navigation
 
-The five top-level navigation entries remain Start here, Worked example,
-Manifest and commands, How it works and Safe use. Related pages sit beneath these entries.
+The five top-level navigation entries remain Start here, Learn, Use, How it works and
+Safe use. Related pages sit beneath these entries. A recipient arrives by a deep link to
+`check-a-dataset.html`, under Safe use, so that URL stays stable.
 The theme supplies the responsive drawer, search dialog and table of contents.
 Breadcrumbs and previous and next links help readers move between pages. Code blocks have
 copy buttons, and each Markdown page links to its GitHub editor.
