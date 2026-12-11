@@ -1122,6 +1122,20 @@ def test_status_uses_a_custom_log_and_marks_invalid_reuse_terms(capsys: pytest.C
 
 
 @pytest.mark.usefixtures("upstream")
+def test_status_text_lines_up_its_columns(capsys: pytest.CaptureFixture[str]) -> None:
+    """Id padded to the longest, status to 13, then vintage, fetch time, sha256[:12], licence, redistribute."""
+    assert main(["fetch"]) == 0
+    record = json.loads(LOG.read_text(encoding="utf-8"))
+    capsys.readouterr()
+    assert main(["status"]) == 0
+    fetched = f"{record['retrieved_at']}  {record['sha256'][:12]}"
+    assert capsys.readouterr().out.splitlines() == [
+        f"example  implemented    not stated  {fetched}  CC0-1.0  redistribute=yes",
+        "later    unimplemented  not stated  never  -  -  redistribute=?",
+    ]
+
+
+@pytest.mark.usefixtures("upstream")
 @pytest.mark.parametrize(("value", "shown"), [("true", "yes"), ("false", "no"), ('"unknown"', "?")])
 def test_status_text_shows_whether_the_raw_file_may_be_republished(
     capsys: pytest.CaptureFixture[str], value: str, shown: str

@@ -141,6 +141,16 @@ def test_the_library_and_the_cli_use_the_same_project_settings(capsys: pytest.Ca
 
 
 @pytest.mark.usefixtures("project")
+def test_release_ships_the_parquet_output_the_manifest_asks_for() -> None:
+    assert main(["fetch"]) == 0
+    sources = sourceledger.load_manifest()
+    sourceledger.build(sources)
+    result = sourceledger.release(sources, Path("out"))
+    assert result["files"][0] == "data/example.parquet"
+    assert pl.read_parquet("out/data/example.parquet")["code"].to_list() == ["001", "002"]
+
+
+@pytest.mark.usefixtures("project")
 def test_missing_extra_has_an_install_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     assert main(["fetch"]) == 0
     monkeypatch.setitem(sys.modules, "pyarrow", None)
