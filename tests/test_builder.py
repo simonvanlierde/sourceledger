@@ -1003,6 +1003,18 @@ def _shared_string_xlsx() -> bytes:
     return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1) + rows), {"xl/sharedStrings.xml": strings})
 
 
+def _shared_label_xlsx(text: str, refs: int) -> bytes:
+    """A one-column sheet whose `refs` rows all refer to the one shared string `text`."""
+    rows = "".join(f'<row r="{r}"><c r="A{r}" t="s"><v>0</v></c></row>' for r in range(2, refs + 2))
+    strings = f'<?xml version="1.0"?><sst xmlns="{_MAIN}"><si><t>{text}</t></si></sst>'
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1) + rows), {"xl/sharedStrings.xml": strings})
+
+
+def _repeated_shared_string_xlsx() -> bytes:
+    """A 200 kB shared string, under the packing floor, in 40 cells: 8 MB of output from a 2 kB file."""
+    return _shared_label_xlsx("A" * 200_000, 40)
+
+
 def _huge_styles_xlsx() -> bytes:
     """A styles part of 400,000 cell formats, which openpyxl loads whole before any cell is read."""
     xfs = "<xf/>" * (_PAD // 5)
@@ -1024,6 +1036,10 @@ def _trailing_space_json() -> bytes:
 
 
 _SPARSE = r"^x: the table holds over 8 cells per byte of its \d+-byte file; a table this sparse is refused"
+_REPEATED = (
+    r"^x: the table's text passes 8 characters per byte of its \d+-byte sheet and shared strings; "
+    "a table this repetitive is refused"
+)
 _PACKED = r"^x: {} unpacks to \d+ bytes from \d+, over 100 times; a file this compressed is refused"
 
 
@@ -1040,6 +1056,7 @@ _PACKED = r"^x: {} unpacks to \d+ bytes from \d+, over 100 times; a file this co
         ("xlsx", _shared_string_xlsx, _PACKED.format(r"xl/sharedStrings\.xml")),
         ("xlsx", _huge_styles_xlsx, _PACKED.format(r"xl/styles\.xml")),
         ("json", _padded_gzip_json, _PACKED.format("the gzip")),
+        ("xlsx", _repeated_shared_string_xlsx, _REPEATED),
     ],
     ids=[
         "xlsx-sparse-rows",
@@ -1052,6 +1069,7 @@ _PACKED = r"^x: {} unpacks to \d+ bytes from \d+, over 100 times; a file this co
         "xlsx-huge-shared-string",
         "xlsx-huge-styles",
         "json-gzip-padding",
+        "xlsx-repeated-shared-string",
     ],
 )
 def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(
@@ -1101,6 +1119,12 @@ def test_a_part_may_pack_up_to_100_times_once_past_1_mib() -> None:
         builder_mod._check_packing({"id": "x"}, "p", 1_100_001, 11_000)  # noqa: SLF001
 
 
+def test_the_text_budget_allows_exactly_8_characters_per_byte() -> None:
+    builder_mod._check_text({"id": "x"}, 80, 10)  # noqa: SLF001
+    with pytest.raises(ValueError, match=r"^x: the table's text passes 8 characters per byte of its 10-byte sheet"):
+        builder_mod._check_text({"id": "x"}, 81, 10)  # noqa: SLF001
+
+
 def test_the_cell_budget_allows_exactly_8_cells_per_byte() -> None:
     builder_mod._check_cells({"id": "x"}, 80, 10)  # noqa: SLF001
     with pytest.raises(ValueError, match=r"^x: the table holds over 8 cells per byte of its 10-byte file; "):
@@ -1148,6 +1172,13 @@ def test_sparse_tables_of_ordinary_shape_still_build(tmp_path: Path) -> None:
     records = [{f"key{(n * 5 + k) % 300}": n for k in range(5)} for n in range(2000)]
     columns, table = builder_mod.parse_json({"id": "j"}, json.dumps(records).encode())
     assert (len(columns), len(table)) == (300, 2000)
+
+
+def test_a_label_repeated_down_an_excel_column_still_builds() -> None:
+    """20,000 cells of one 11-character shared label stay far under 8 characters per byte."""
+    pytest.importorskip("openpyxl")
+    columns, table = builder_mod.parse_xlsx({"id": "x"}, _shared_label_xlsx("Netherlands", 20_000))
+    assert (columns, len(table), table[-1]) == (["c1"], 20_000, {"c1": "Netherlands"})
 
 
 @pytest.mark.parametrize(

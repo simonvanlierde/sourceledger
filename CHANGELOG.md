@@ -10,7 +10,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Upgrade notes
 
-- `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
+- `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
 
 ### Changed
 

@@ -88,8 +88,8 @@ shown by `revisions`, but not refused.
 - The cap limits the input, not the output. Every CSV output row repeats the five
   provenance columns, so a table of short rows can build to about 40 times the size its
   file unpacks to. Parquet output stores those repeated values once per column chunk.
-  An Excel cell that refers to a shared string repeats the whole string, so Excel output
-  has no such bound.
+  An Excel cell that refers to a shared string repeats the whole string, so an Excel
+  table may hold at most 8 characters of text per byte of its sheet and shared strings.
 - `fetch` refuses a symlink at `data/raw/.lock` or `data/fetches.jsonl`.
 - `timeout_s` caps the time for one source. It is not a hard limit; see
   [download limits and retries](fetching.md).

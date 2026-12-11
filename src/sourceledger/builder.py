@@ -73,6 +73,11 @@ _GZIP_MAGIC = b"\x1f\x8b"
 # under 6, even JSON records using 5 of 300 keys; a crafted file can ask for thousands.
 _CELLS_PER_BYTE = 8
 
+# The most characters of cell text an Excel table may hold per byte of its sheet and shared
+# strings parts. Each cell that refers to a shared string repeats it; a label repeated down a
+# column stays under 1.
+_TEXT_PER_BYTE = 8
+
 
 # A zip member or gunzipped JSON may unpack to at most this many times its packed size once it
 # is past _PACKED_FLOOR bytes, Apache POI's default. Padding that packs to nothing would otherwise
@@ -316,7 +321,8 @@ def parse_xlsx(source: Source, payload: bytes) -> tuple[list[str], list[dict[str
 def _sheet_table(source: Source, workbook: Any, sizes: dict[str, int]) -> tuple[list[str], list[dict[str, str]]]:  # noqa: ANN401  # openpyxl is optional
     """The sheet's columns and its rows that are not fully empty, each checked as it is read; closes the workbook.
 
-    `sizes` holds each zip member's unpacked size: the cell budget counts the sheet's own part only.
+    `sizes` holds each zip member's unpacked size: the cell budget counts the sheet's own part only,
+    and the text budget the sheet and the shared strings.
     """
     try:
         if (name := source.get("sheet")) is not None and name not in workbook.sheetnames:
@@ -326,8 +332,10 @@ def _sheet_table(source: Source, workbook: Any, sizes: dict[str, int]) -> tuple[
         # The <dimension> tag is the file's own claim; trusted, it pads every row to its width.
         sheet.reset_dimensions()
         size = sizes[sheet._worksheet_path]  # noqa: SLF001  # openpyxl names the part only here
+        # NOTE: shared strings at another path count as 0, a tighter budget, not a looser one.
+        text_size = size + sizes.get("xl/sharedStrings.xml", 0)
         columns: list[str] = []
-        width = cells = 0
+        width = cells = text = 0
         table = []
         for number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
             # Rows between two in the file are made empty, one at a time.
@@ -351,6 +359,8 @@ def _sheet_table(source: Source, workbook: Any, sizes: dict[str, int]) -> tuple[
                 raise ValueError(msg)
             else:
                 table.append({column: _cell(cell) for column, cell in itertools.zip_longest(columns, row[:width])})
+                text += sum(map(len, table[-1].values()))
+                _check_text(source, text, text_size)
         return columns, table
     finally:
         workbook.close()
@@ -362,6 +372,16 @@ def _check_cells(source: Source, cells: int, size: int) -> None:
         msg = (
             f"{source['id']}: the table holds over {_CELLS_PER_BYTE} cells per byte of its {size}-byte file; "
             f"a table this sparse is refused {_WAY_PAST}"
+        )
+        raise ValueError(msg)
+
+
+def _check_text(source: Source, text: int, size: int) -> None:
+    """Refuse an Excel table of more than `_TEXT_PER_BYTE` characters per byte of its sheet and shared strings."""
+    if text > _TEXT_PER_BYTE * size:
+        msg = (
+            f"{source['id']}: the table's text passes {_TEXT_PER_BYTE} characters per byte of its "
+            f"{size}-byte sheet and shared strings; a table this repetitive is refused {_WAY_PAST}"
         )
         raise ValueError(msg)
 
