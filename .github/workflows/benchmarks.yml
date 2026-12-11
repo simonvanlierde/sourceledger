@@ -49,13 +49,15 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          # A cache saved on a pull request is readable by that pull request alone.
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          python-version: "3.15"
+          cache-dependency-glob: uv.lock
+          save-cache: false
           version: "0.13.10"
 
       - run: uv sync --locked
 
       - uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
+          cache-instruments: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           mode: simulation
           run: uv run pytest tests/test_benchmarks.py --codspeed

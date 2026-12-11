@@ -47,12 +47,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Saved off pull requests only: a cache a pull request saves is readable by that
-      # pull request alone, and it pushes main's entries out of the 10 GB per-repo limit.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          cache-dependency-glob: uv.lock
+          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           version: "0.13.10"
           python-version: ${{ matrix.python }}
 
@@ -90,7 +89,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          enable-cache: false
           version: "0.13.10"
 
       # Reads the source without importing it, so the package needs no install. Runs
