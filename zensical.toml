@@ -75,6 +75,10 @@ icon = "fontawesome/brands/python"
 link = "https://pypi.org/project/sourceledger/"
 name = "sourceledger on PyPI"
 
+# Source files that are not reader pages: `just og-card` reads og-card.html from docs/ directly.
+[project.plugins.exclude]
+glob = ["decisions/0000-template.md", "assets/fonts/README.md", "og-card.html"]
+
 # Line anchors are empty links, which screen readers announce without a name.
 [project.markdown_extensions.pymdownx.highlight]
 anchor_linenums = false

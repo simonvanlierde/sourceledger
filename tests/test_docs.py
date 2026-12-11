@@ -172,7 +172,7 @@ def test_the_website_revision_example_matches_the_pipeline(project: Path) -> Non
     assert example["before_sha256"] in home
     assert example["after_sha256"] in home
     assert example["problem"] in home
-    assert "| 2023 | 419.31 | **419.32** |" in home
+    assert "| 2023 | 419.31 | <mark>**419.32**</mark> |" in home
     assert example["after_sha256"] in guide
     upstream = project / "upstream" / "co2-annmean-mlo.csv"
     sources = manifest_mod.load_manifest()
