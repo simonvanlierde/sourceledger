@@ -193,7 +193,6 @@ def test_a_declared_file_table_survives_build_validation_and_release(
     assert "datapackage.json" in capsys.readouterr().out
 
 
-@pytest.mark.usefixtures("stand_ins")
 def test_only_an_exact_true_ships_and_only_implemented_sources_are_split() -> None:
     """Truthy values that are not `true` stay out; planned sources are in neither list; order is kept."""
     values: list[object] = [True, False, "true", 1, None, True]
@@ -205,6 +204,7 @@ def test_only_an_exact_true_ships_and_only_implemented_sources_are_split() -> No
     assert [s["id"] for s in excluded] == ["s1", "s2", "s3", "s4"]
 
 
+@pytest.mark.usefixtures("stand_ins")
 def test_a_restricted_source_never_reaches_the_release(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """With every format on, no file holds the restricted bytes, and only the RO-Crate names it, as excluded."""
     _write_manifest(project, formats='"ro-crate", "croissant"')
