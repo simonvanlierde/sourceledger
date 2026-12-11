@@ -232,7 +232,7 @@ def test_the_publisher_revision_tutorial_runs(
 def _shell(script: str) -> list[int]:
     """Run a docs shell block's mkdir, cp, `python -m zipfile` and sourceledger commands in-process.
 
-    The exit code of each command; `&&` separates commands on one line, and `uvx` is dropped.
+    The exit code of each command; `&&` separates commands as a newline does, and `uvx` is dropped.
     """
     codes = []
     for command_line in re.split(r"\s*&&\s*|\n", script.strip()):
