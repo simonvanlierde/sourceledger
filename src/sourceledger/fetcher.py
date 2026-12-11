@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import codecs
 import dataclasses
+import errno
 import functools
 import http.client
 import ipaddress
 import logging
 import os
+import re
 import socket
 import ssl
 import time
@@ -33,13 +36,14 @@ from sourceledger.ledger import (
     _last_records,
     _lock,
     _log_new_version,
+    _raw_mode,
     _served_from,
     _time_left,
     _timestamp,
     current_record,
     without_query,
 )
-from sourceledger.manifest import _BUDGET_S, Source, _vintage, implemented, select
+from sourceledger.manifest import _BUDGET_S, FILE_FORMAT, Source, _vintage, implemented, raw_name, select
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -68,6 +72,38 @@ _RETRIED = frozenset({429, 500, 502, 503, 504})
 
 # A network error or timeout, or a connection dropped or garbled mid-response.
 _TRANSIENT = (OSError, http.client.HTTPException)
+
+
+# Errors from this machine's disk, paths or permissions, such as a full disk or a removed raw folder:
+# no retry fixes them, and a socket never raises them (EIO and ESTALE from a network drive can clear).
+_LOCAL_ERRNOS = frozenset(
+    {
+        errno.EACCES,
+        errno.EPERM,
+        errno.ENOSPC,
+        errno.EROFS,
+        errno.EFBIG,
+        errno.EDQUOT,
+        errno.ENOENT,
+        errno.ENOTDIR,
+        errno.EISDIR,
+        errno.ENAMETOOLONG,
+        errno.ELOOP,
+    }
+)
+
+
+# A tag only an HTML page starts with, once whitespace, XML declarations and comments are skipped.
+_HTML_TAG = re.compile(rb"<(?:!doctype\s+html|html|head|body|meta|script)[\s/>]", re.IGNORECASE)
+
+
+# What may come before that tag, as (opener, closer).
+_HTML_PREAMBLE = ((b"<?xml", b"?>"), (b"<!--", b"-->"))
+
+
+# The HTML check reads 1 KiB, and up to 64 KiB when the body could still be a page: room for long comments.
+_HTML_PEEK_BYTES = 1024
+_HTML_SNIFF_BYTES = 64 * 1024
 
 
 # Sent again after a redirect to another scheme, host or port. Credentials from the manifest are not.
@@ -240,7 +276,7 @@ def _download(response: _Response, source: Source, deadline: float, folder: Path
     if encoding not in {"", "identity"}:
         msg = f"{source['id']}: served with Content-Encoding {encoding}, so its bytes are not the file itself"
         raise ValueError(msg)
-    with _doomed(folder, f".{source['id']}.", ".part") as (temp, fh), fh:
+    with _doomed(folder, f".{source['id']}.", ".part", mode=_raw_mode(source)) as (temp, fh), fh:
         digest, size = _copy(response, fh, source, deadline)  # ty: ignore[invalid-argument-type]  # addinfourl forwards read1 to its file
     return temp, digest, size
 
@@ -257,8 +293,9 @@ def _get(source: Source, previous: FetchRecord | None, user_agent: str, folder: 
     body reads. DNS lookup and HTTP header parsing can exceed it; it is not a hard
     time limit. Any other error status is raised at once.
 
-    Raises ValueError for a body over the source's `max_bytes` (default 200 MiB), or one
-    served compressed.
+    Raises ValueError for a body over the source's `max_bytes` (default 200 MiB), one
+    served compressed, or an HTML page for a source that is not one (`_check_not_html`).
+    A local error such as a full disk is raised at once.
     """
     conditional = _conditional(previous)
     headers = {"User-Agent": user_agent, "Accept-Encoding": "identity", **_env_headers(source), **conditional}
@@ -275,6 +312,7 @@ def _get(source: Source, previous: FetchRecord | None, user_agent: str, folder: 
                     path.unlink()
                     msg = f"body ended after {size} of the {expected} bytes its Content-Length promised"
                     raise http.client.HTTPException(msg)
+                _check_not_html(source, path)
                 return _Download(path, digest, size, response.headers, response.url)
         except _InwardRedirectError as error:
             msg = f"{source['id']}: {error}"
@@ -290,7 +328,11 @@ def _get(source: Source, previous: FetchRecord | None, user_agent: str, folder: 
             wait = max(wait, _retry_after(error.headers))
         except _TRANSIENT as error:
             # A certificate that does not verify now will not on the next attempt either.
-            if attempt == _ATTEMPTS or isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError):
+            if (
+                attempt == _ATTEMPTS
+                or getattr(error, "errno", None) in _LOCAL_ERRNOS
+                or isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError)
+            ):
                 raise
             failure = error
         if time.monotonic() + wait >= deadline:
@@ -300,6 +342,50 @@ def _get(source: Source, previous: FetchRecord | None, user_agent: str, folder: 
         )
         time.sleep(wait)
     raise AssertionError  # unreachable: the last attempt returns or raises
+
+
+def _check_not_html(source: Source, path: Path) -> None:
+    """Refuse an HTML page downloaded for a source whose data is not a page; the file at `path` is removed then.
+
+    A login, error or maintenance page is often served with status 200, under any Content-Type,
+    so the body is checked, not the header. A source whose URL ends in .htm or .html, of
+    format "file", or with a `sha256` pin (which states the bytes) is kept as served.
+    """
+    if (
+        source.get("sha256")
+        or source.get("format") == FILE_FORMAT
+        or urlsplit(source["url"]).path.lower().endswith((".htm", ".html"))
+    ):
+        return
+    utf16 = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+    with path.open("rb") as fh:
+        head = fh.read(_HTML_PEEK_BYTES)
+        if head.startswith(utf16) or head.removeprefix(codecs.BOM_UTF8).lstrip()[:1] in {b"", b"<"}:
+            head += fh.read(_HTML_SNIFF_BYTES - len(head))
+    if head.startswith(utf16):
+        head = head.decode("utf-16", errors="ignore").encode()  # the codec reads and drops the BOM
+    if _is_html(head.removeprefix(codecs.BOM_UTF8)):
+        path.unlink()
+        msg = (
+            f"{source['id']}: the server sent an HTML page, not the data file (a login, error or maintenance page?); "
+            'set format = "file" in sources.toml if the page is the data'
+        )
+        raise ValueError(msg)
+
+
+def _is_html(head: bytes) -> bool:
+    """Whether `head`, the start of a body, is an HTML page."""
+    while True:
+        head = head.lstrip()
+        for opener, closer in _HTML_PREAMBLE:
+            if head[: len(opener)].lower() == opener:
+                end = head.find(closer)
+                if end < 0:
+                    return False
+                head = head[end + len(closer) :]
+                break
+        else:
+            return _HTML_TAG.match(head) is not None
 
 
 def _archive(source: Source, user_agent: str) -> str:
@@ -373,8 +459,9 @@ def fetch(
 
     Every source is tried. Raises FetchError after the loop when any failed, listing each
     with its reason; nothing is written for those. A source fails for a download over its
-    `max_bytes` (default 200 MiB), bytes that miss the `sha256` the manifest pins, or an
-    error that outlasts its retries. Raises FetchBusyError (an OSError) at once when
+    `max_bytes` (default 200 MiB), bytes that miss the `sha256` the manifest pins, an HTML
+    page where data was expected, a local file error such as a full disk, or an error that
+    outlasts its retries. Raises FetchBusyError (an OSError) at once when
     another fetch holds the lock on `raw`.
 
     `only` restricts the fetch to those source ids, and leaves the others as they are.
@@ -419,7 +506,10 @@ def fetch_sources(
             except ValueError as error:  # messages already name the source
                 failures.append(str(error))
             except _TRANSIENT as error:
-                failures.append(f"{source['id']}: fetching {source['url']} failed: {error}")
+                if getattr(error, "errno", None) in _LOCAL_ERRNOS:
+                    failures.append(f"{source['id']}: a local file error stopped the fetch: {error}")
+                else:
+                    failures.append(f"{source['id']}: fetching {source['url']} failed: {error}")
     if failures:
         raise FetchError(records, failures)
     return records
@@ -437,6 +527,10 @@ def _fetch_one(
     previous = _previous(source, raw)
     response = _get(source, previous, user_agent, raw)
     if isinstance(response, FetchRecord):
+        if _raw_mode(source) == 0o600:
+            # A source made restricted since its file was written: a 304 sends no new, private file.
+            # NOTE: on Windows this only clears the read-only flag, which a raw file never has.
+            (raw / raw_name(source)).chmod(0o600)
         # A version written to disk by a fetch that died before logging it gets logged now.
         _log_new_version(log, logged, response)
         return response

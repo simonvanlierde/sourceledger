@@ -124,9 +124,9 @@ def _write_atomic(path: Path, data: bytes) -> None:
 _CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
 
 
-def _create(path: Path) -> IO[bytes]:
-    """`path` opened for writing: a new file only the user can read."""
-    fd = os.open(path, _CREATE_FLAGS, 0o600)
+def _create(path: Path, mode: int) -> IO[bytes]:
+    """`path` opened for writing: a new file with `mode`, less the umask."""
+    fd = os.open(path, _CREATE_FLAGS, mode)
     try:
         return os.fdopen(fd, "wb")
     except BaseException:
@@ -135,8 +135,10 @@ def _create(path: Path) -> IO[bytes]:
 
 
 @contextlib.contextmanager
-def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[tuple[Path, IO[bytes]]]:
+def _doomed(folder: Path | None, prefix: str, suffix: str, *, mode: int = 0o600) -> Generator[tuple[Path, IO[bytes]]]:
     """A new temp file in `folder` (the system temp folder when None): its name and open file.
+
+    Only the user can read it, unless `mode` (less the umask) lets others.
 
     The caller closes the file on success. On any error it is closed, then removed (Windows
     cannot delete an open file). A name already taken (64 random bits, so rare) raises
@@ -144,7 +146,7 @@ def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[tuple[Pa
     """
     name = Path(folder or tempfile.gettempdir()) / f"{prefix}{secrets.token_hex(8)}{suffix}"
     try:
-        fh = _create(name)
+        fh = _create(name, mode)
     except FileExistsError:
         raise  # not ours to remove
     except BaseException:  # e.g. Ctrl-C just after the file was made
@@ -161,19 +163,25 @@ def _doomed(folder: Path | None, prefix: str, suffix: str) -> Generator[tuple[Pa
 
 
 @contextlib.contextmanager
-def _replacing(path: Path) -> Generator[IO[bytes]]:
+def _replacing(path: Path, *, mode: int = 0o666) -> Generator[IO[bytes]]:
     """A new temp file beside `path` to write; on success it is flushed to disk and renamed over `path`.
 
     A reader never sees half a file. The temp file gets a fresh name, so two runs at once
     don't share it, and it is created rather than opened, so a symlink in its place is
     never followed. On an error the temp file is removed and `path` is left as it was.
+    The new file gets `mode` less the umask; by default that is what any file a program writes gets.
     """
-    with _doomed(path.parent, f".{path.name}.", ".part") as (temp, fh):
+    with _doomed(path.parent, f".{path.name}.", ".part", mode=mode) as (temp, fh):
         with fh:
             yield fh
             fh.flush()
             os.fsync(fh.fileno())
         temp.replace(path)
+
+
+def _raw_mode(source: Source) -> int:
+    """The mode, less the umask, for a file of a source's bytes: private for a source that may not be redistributed."""
+    return 0o600 if source.get("redistribute") is False else 0o666
 
 
 def _copy(response: _Reader, fh: IO[bytes] | None, source: Source, deadline: float) -> tuple[str, int]:
@@ -287,7 +295,8 @@ def _append(log: Path, record: FetchRecord) -> None:
 
     A last line cut off by an interrupted fetch is dropped first, so the new line starts
     on a line of its own. A whole record that only lacks its newline, as an editor or a
-    merge can leave it, is kept. Only the end of the log is read, however long it is.
+    merge can leave it, is kept, and so is every line the reader splits off before it.
+    Only the end of the log is read, however long it is.
 
     Raises ValueError when the log is a symlink, which a cloned checkout could point at
     another file.
@@ -300,13 +309,17 @@ def _append(log: Path, record: FetchRecord) -> None:
         lead = b""
         if end and (start := _last_line_start(fh, end)) < end:
             fh.seek(start)
+            # Split as the reader does (str.splitlines), so records after a \r or \f stay.
+            # surrogateescape keeps bytes that are not UTF-8, so the piece's length in bytes is exact.
+            last = fh.read().decode("utf-8", "surrogateescape").splitlines(keepends=True)[-1]
+            line = last.splitlines()[0]
             try:
-                json.loads(fh.read())
-            except ValueError:  # not JSON, or not UTF-8
+                json.loads(line)
+            except ValueError:
                 _logger.warning("%s: dropping a last line cut off by an interrupted fetch", log)
-                fh.truncate(start)
+                fh.truncate(end - len(last.encode("utf-8", "surrogateescape")))
             else:
-                lead = b"\n"
+                lead = b"\n" if line == last else b""
         fh.write(lead + json.dumps(log_fields(record)).encode() + b"\n")
         fh.flush()
         os.fsync(fh.fileno())
@@ -601,7 +614,11 @@ def _take_in(source: Source, path: Path, raw: Path | None) -> tuple[str, int, Pa
     if raw is None:
         with _open_regular(path) as (src, _):
             return (*_copy(src, None, source, math.inf), None)
-    with _doomed(raw, f".{source['id']}.", ".part") as (temp, fh), fh, _open_regular(path) as (src, _):
+    with (
+        _doomed(raw, f".{source['id']}.", ".part", mode=_raw_mode(source)) as (temp, fh),
+        fh,
+        _open_regular(path) as (src, _),
+    ):
         digest, size = _copy(src, fh, source, math.inf)  # a local copy has no time budget
     return digest, size, temp
 

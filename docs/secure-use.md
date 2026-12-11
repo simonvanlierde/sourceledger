@@ -39,6 +39,12 @@ These checks apply to every fetch:
   the signature of a signed download link is not published with the dataset.
 - The file is requested and stored uncompressed, so the SHA-256 is always that of the file
   as published.
+- An HTML page is refused when the source expects data, so a login, error or maintenance
+  page served with status 200 never replaces the raw file or reaches the log. The check
+  reads the start of the body, not the Content-Type. A source whose URL ends in `.htm` or
+  `.html`, with `format = "file"`, or with a `sha256` pin keeps the page as served.
+  The check is a heuristic: it catches pages that start with a usual HTML tag, after
+  whitespace, an XML declaration or comments.
 
 ## Keep API keys in environment variables
 
@@ -110,6 +116,12 @@ the `status` and `attribution` reports. The README tells you to keep `data/raw/`
 file into `data/processed/`, even when `redistribute = false`. That flag records reuse
 terms; it does not prevent private local processing. A successful `validate` or `verify`
 checks integrity and does not clear the dataset for publication.
+
+Files sourceledger writes in the project get the usual mode for your umask, so colleagues
+who share the folder can read them. Files that hold the bytes of a `redistribute = false`
+source are the exception: only you can read its raw file and its built table or copy.
+Its fetch record and `datapackage.json` hold only metadata and follow the umask.
+On Windows, files get the folder's permissions.
 
 Before you publish a dataset, check the sources marked `redistribute = false`.
 [`release`](reference.md#release-a-dataset) leaves their files out, raw copies and tables

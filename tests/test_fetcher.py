@@ -1,12 +1,15 @@
 """Fetching over HTTP(S): conditional requests, retries, redirects, size and time limits."""
 
 import contextlib
+import errno
+import gzip
 import hashlib
 import http.client
 import http.server
 import io
 import itertools
 import json
+import os
 import re
 import shutil
 import socket
@@ -1068,3 +1071,125 @@ def test_a_failed_source_leaves_the_others_on_the_error(monkeypatch: pytest.Monk
         fetcher_mod.fetch(sources)
     assert [r.source_id for r in error.value.records] == ["first"]
     assert len(error.value.failures) == 1
+
+
+_PAGE = b"<!doctype html>\n<html><body>Please log in</body></html>\n"
+
+
+_PAGES = [
+    _PAGE,
+    b"\xef\xbb\xbf \r\n\t<HTML lang=en><body>Down for maintenance</body></HTML>",
+    b"<!-- served by the portal -->\n<!DOCTYPE html><html></html>",
+    b'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"><html/>',
+    b"<head><title>Error</title></head>",
+    b"<body>Not found</body>",
+    b'<meta http-equiv="refresh" content="0; url=/login">',
+    b"<script>location = '/login'</script>",
+    "\ufeff<!DOCTYPE html><html></html>".encode("utf-16-le"),
+    "\ufeff<html></html>".encode("utf-16-be"),
+    b" " * 4096 + b"<html></html>",
+    b"\xef\xbb\xbf\n<!--" + b"-" * 2000 + b"-->\n<html></html>",
+    b"<!-- a --><html><!-- b -->",
+    "\ufeff<html></html>".encode("utf-16-le") + b"x",  # cut mid-character
+    ("\ufeff" + " " * 1000 + "<html></html>").encode("utf-16-le"),
+    b'<?XML version="1.0"?><html/>',
+]
+
+
+@pytest.mark.parametrize("content_type", ["text/html", "text/csv", "application/octet-stream"])
+@pytest.mark.parametrize("page", _PAGES)
+@pytest.mark.usefixtures("upstream")
+def test_an_html_page_for_a_data_url_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sleeps: list[float],
+    content_type: str,
+    page: bytes,
+) -> None:
+    """A login or error page served 200 neither replaces the raw file nor reaches the log, whatever its type."""
+    calls = _serve(monkeypatch, _Response(FIXTURE.encode()), _Response(page, Content_Type=content_type))
+    assert _run("fetch", "fetch") == [0, 3]
+    err = capsys.readouterr().err
+    assert "sent an HTML page" in err
+    assert 'set format = "file" in sources.toml if the page is the data\n' in err
+    assert (len(calls), sleeps) == (2, [])
+    assert RAW.read_text(encoding="utf-8") == FIXTURE
+    assert len(LOG.read_text(encoding="utf-8").splitlines()) == 1
+    assert not list(RAW.parent.glob(".*.part"))
+
+
+@pytest.mark.parametrize(
+    ("url", "terms", "body"),
+    [
+        ("https://example.org/data.csv", TERMS, FIXTURE.encode()),  # CSV labelled text/html
+        ("https://example.org/data", TERMS, b'<?xml version="1.0"?>\n<!-- export --><metadata><row/></metadata>'),
+        ("https://example.org/data", TERMS, b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>'),
+        ("https://example.org/data", TERMS, b"<headcount>3</headcount>"),
+        ("https://example.org/data", TERMS, gzip.compress(_PAGE)),
+        # Each declaration could also end at a later "?>": a backtracking match would take years here.
+        ("https://example.org/data", TERMS, b"<?xml" + b"?><?xml" * 40 + b"?>data"),
+        ("https://example.org/data", TERMS, b"<!--" + b"--><!--" * 40 + b"-->data"),
+        ("https://example.org/data", TERMS, b"<!-- a comment that never ends <html>"),
+        ("https://example.org/data", TERMS, b" " * (64 * 1024 - 2) + b"<html>"),  # past the 64 KiB read
+        ("https://example.org/notice", TERMS + f'\nsha256 = "{hashlib.sha256(_PAGE).hexdigest()}"', _PAGE),
+        ("https://example.org/notice.HTML", TERMS, _PAGE),
+        ("https://example.org/notice.htm?lang=en", TERMS, _PAGE),
+        ("https://example.org/notice", TERMS + '\nformat = "file"', _PAGE),
+    ],
+)
+def test_html_is_fetched_when_it_is_the_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str, terms: str, body: bytes
+) -> None:
+    """A page whose URL says HTML, of a source of format "file" or pinned to its bytes, is kept; so is XML data."""
+    _manifest(tmp_path, url, terms)
+    monkeypatch.chdir(tmp_path)
+    _serve(monkeypatch, _Response(body, Content_Type="text/html"))
+    [record] = fetcher_mod.fetch(manifest_mod.load_manifest())
+    assert record.sha256 == hashlib.sha256(body).hexdigest()
+
+
+@pytest.mark.parametrize("failure", ["create", "write"])
+@pytest.mark.parametrize(
+    "code",
+    [
+        errno.EACCES,
+        errno.EPERM,
+        errno.ENOSPC,
+        errno.EROFS,
+        errno.EFBIG,
+        errno.EDQUOT,
+        errno.ENOENT,
+        errno.ENOTDIR,
+        errno.EISDIR,
+        errno.ENAMETOOLONG,
+        errno.ELOOP,
+    ],
+)
+@pytest.mark.usefixtures("upstream")
+def test_a_local_write_error_fails_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sleeps: list[float],
+    failure: str,
+    code: int,
+) -> None:
+    """No retry fixes a full disk or a raw folder it may not write to, so the fetch does not wait for one."""
+    error = OSError(code, os.strerror(code))
+
+    class _Refusing(io.BytesIO):
+        def write(self, _data: object) -> int:
+            raise error
+
+    def create(_path: Path, _mode: int) -> io.BytesIO:
+        if failure == "create":
+            raise error
+        return _Refusing()
+
+    monkeypatch.setattr(ledger, "_create", create)
+    calls = _serve(monkeypatch, *(_Response(FIXTURE.encode()) for _ in range(4)))
+    assert _run("fetch") == [3]
+    assert (len(calls), sleeps) == (1, [])
+    err = capsys.readouterr().err
+    assert os.strerror(code) in err
+    assert "local file error" in err
+    assert not RAW.exists()

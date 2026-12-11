@@ -2,7 +2,7 @@
 # Add one only for a change no test could see. Mutant numbers shift when their function
 # changes: rerun and recheck each line then. Example line:
 # mypkg.core.x_parse__mutmut_3  the default is the same value as the fallback
-sourceledger.builder.x__build_one__mutmut_56  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
+sourceledger.builder.x__build_one__mutmut_60  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.builder.x__checked_rows__mutmut_9  a row of exactly `width` fields is refused by the `!=` guard above, so `>` and `>=` pick the same word
 sourceledger.builder.x__format__mutmut_11  every source that reaches here has a url
 sourceledger.builder.x__format__mutmut_6  every source that reaches here has a url
@@ -17,14 +17,14 @@ sourceledger.builder.x__parquet_batches__mutmut_4  threads change speed, not the
 sourceledger.builder.x__parquet_batches__mutmut_6  threads change speed, not the batches read
 sourceledger.builder.x__parquet_batches__mutmut_7  threads change speed, not the batches read
 sourceledger.builder.x__text__mutmut_3  codec names are case-insensitive
-sourceledger.builder.x__write_cells__mutmut_25  pyarrow reads compression names case-insensitively and reports ZSTD for both
-sourceledger.builder.x__write_cells__mutmut_33  a non-empty list of str infers the string type that the schema names
-sourceledger.builder.x__write_cells__mutmut_35  a non-empty list of str infers the string type that the schema names
-sourceledger.builder.x__write_cells__mutmut_55  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
-sourceledger.builder.x__write_cells__mutmut_56  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
-sourceledger.builder.x__write_cells__mutmut_58  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
-sourceledger.builder.x__write_cells__mutmut_59  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
-sourceledger.builder.x__write_cells__mutmut_61  codec names are case-insensitive: "UTF-8" is utf-8
+sourceledger.builder.x__write_cells__mutmut_29  pyarrow reads compression names case-insensitively and reports ZSTD for both
+sourceledger.builder.x__write_cells__mutmut_37  a non-empty list of str infers the string type that the schema names
+sourceledger.builder.x__write_cells__mutmut_39  a non-empty list of str infers the string type that the schema names
+sourceledger.builder.x__write_cells__mutmut_63  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
+sourceledger.builder.x__write_cells__mutmut_64  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
+sourceledger.builder.x__write_cells__mutmut_66  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
+sourceledger.builder.x__write_cells__mutmut_67  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
+sourceledger.builder.x__write_cells__mutmut_69  codec names are case-insensitive: "UTF-8" is utf-8
 sourceledger.builder.x_build_sources__mutmut_19  reading the old descriptor cannot change the resources in a full build
 sourceledger.builder.x_json_bytes__mutmut_4  None is falsy, as False is
 sourceledger.builder.x_parse_csv__mutmut_18  StringIO's default newline translates nothing either
@@ -57,6 +57,7 @@ sourceledger.fetcher.x__archive__mutmut_30  HTTP header names are case-insensiti
 sourceledger.fetcher.x__archive__mutmut_32  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_34  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_35  HTTP header names are case-insensitive
+sourceledger.fetcher.x__check_not_html__mutmut_45  codec names are case-insensitive: "UTF-16" is utf-16
 sourceledger.fetcher.x__conditional__mutmut_4  HTTP header names are case-insensitive
 sourceledger.fetcher.x__conditional__mutmut_5  HTTP header names are case-insensitive
 sourceledger.fetcher.x__conditional__mutmut_7  HTTP header names are case-insensitive
@@ -73,6 +74,8 @@ sourceledger.fetcher.x__get__mutmut_5  HTTP header names are case-insensitive
 sourceledger.fetcher.x__get__mutmut_6  HTTP header names are case-insensitive
 sourceledger.fetcher.x__get__mutmut_8  HTTP header names are case-insensitive
 sourceledger.fetcher.x__get__mutmut_9  HTTP header names are case-insensitive
+sourceledger.fetcher.x__is_html__mutmut_10  the head starts with the opener, so the closer is never found at index 0
+sourceledger.fetcher.x__is_html__mutmut_9  the head starts with the opener, so the closer is never found at index 0
 sourceledger.fetcher.x__keep__mutmut_71  a naive local now() goes through astimezone(UTC) in _timestamp and names the same instant
 sourceledger.fetcher.x__keep__mutmut_78  download.headers is an email Message, whose lookup ignores header-name case
 sourceledger.fetcher.x__keep__mutmut_79  download.headers is an email Message, whose lookup ignores header-name case
@@ -89,7 +92,7 @@ sourceledger.fetcher.xǁ_NoRedirectInwardǁredirect_request__mutmut_5  the base 
 sourceledger.fetcher.xǁ_NoRedirectInwardǁredirect_request__mutmut_6  the base class ignores fp, msg and headers
 sourceledger.fetcher.xǁ_PeerCheckǁconnect__mutmut_4  only for a URL without a host, which never reaches a connection
 sourceledger.fetcher.xǁ_PeerCheckǁconnect__mutmut_9  None is falsy, as False is
-sourceledger.ledger.x__append__mutmut_19  start equals end only after a final newline, where both branches write the same
+sourceledger.ledger.x__append__mutmut_28  codec names are case-insensitive
 sourceledger.ledger.x__history_batches__mutmut_1  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.ledger.x__history_batches__mutmut_15  batch size only: the records read are the same
 sourceledger.ledger.x__history_batches__mutmut_16  batch size only: the records read are the same
