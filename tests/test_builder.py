@@ -1179,6 +1179,18 @@ def test_a_label_repeated_down_an_excel_column_still_builds() -> None:
     pytest.importorskip("openpyxl")
     columns, table = builder_mod.parse_xlsx({"id": "x"}, _shared_label_xlsx("Netherlands", 20_000))
     assert (columns, len(table), table[-1]) == (["c1"], 20_000, {"c1": "Netherlands"})
+    # A long text used a few times: the shared strings part pays for it, not the sheet.
+    columns, table = builder_mod.parse_xlsx({"id": "x"}, _shared_label_xlsx("A" * 200_000, 4))
+    assert (columns, len(table)) == (["c1"], 4)
+
+
+def test_without_shared_strings_the_text_budget_counts_the_sheet() -> None:
+    """9 characters from a sheet of 1 byte are over 8 per byte."""
+    openpyxl = pytest.importorskip("openpyxl")
+    rows = _header(1) + '<row r="2"><c r="A2" t="inlineStr"><is><t>123456789</t></is></c></row>'
+    book = openpyxl.load_workbook(io.BytesIO(_crafted_xlsx(_SHEET.format(dimension="", rows=rows))), read_only=True)
+    with pytest.raises(ValueError, match=r"^x: the table's text passes 8 characters per byte of its 1-byte sheet"):
+        builder_mod._sheet_table({"id": "x"}, book, {"xl/worksheets/sheet1.xml": 1})  # noqa: SLF001
 
 
 @pytest.mark.parametrize(
