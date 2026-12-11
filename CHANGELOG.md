@@ -8,6 +8,17 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- If you add files to a release folder after `release`, such as a README, `verify` now fails on them. Add them before `release`, or ship them beside the zip.
+
+### Changed
+
+- [`verify DIR`](docs/reference.md#other-commands) also checks the folder against its `SHA256SUMS` when it has one, so a file added after `release`, a changed `SHA256SUMS` and a changed `ro-crate-metadata.json` or `croissant.json` are problems. Without `SHA256SUMS` it says it checked only the files `datapackage.json` lists.
+- `verify` and `release --check` skip `.DS_Store`, `Thumbs.db` and `desktop.ini`, which the OS writes when someone opens the folder.
+- `verify` reports a `datapackage.json` that is not JSON, not UTF-8 or nested too deeply as a problem with exit code 1, instead of a raw Python error with exit code 3. `report` names such a file too.
+- `release` ends with the command to zip the folder, since Zenodo keeps no folders and a file-by-file upload fails `verify`. It replaces the warning above 100 files.
+
 ### Fixed
 
 - The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.

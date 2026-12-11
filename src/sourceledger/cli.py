@@ -53,9 +53,11 @@ from sourceledger.manifest import (
 )
 from sourceledger.releaser import CODEMETA, ReleaseError, check_release, release
 from sourceledger.report import (
+    SUMS,
     attribution,
     compare_releases,
     comparison_lines,
+    has_sums,
     is_release,
     one_line,
     report,
@@ -731,7 +733,10 @@ def _revisions_stage(run: _Run) -> list[str]:
 
 
 def _verify_stage(run: _Run) -> list[str]:
-    return _report_problems(run, verify(run.args.path))
+    problems = verify(run.args.path)
+    if not has_sums(run.args.path):
+        run.say(f"no {SUMS}: checked only the files {DATAPACKAGE} lists")
+    return _report_problems(run, problems)
 
 
 def _release_stage(run: _Run) -> list[str]:
@@ -775,6 +780,8 @@ def _say_release(run: _Run, result: dict[str, Any]) -> None:
             run.say(f"skipped {fmt}: not in release_formats")
     for ran in result["validators"]:
         run.say(f"checked {ran['file']} with {ran['name']} {ran['version']}")
+    # Zenodo keeps no folders, so a file-by-file upload loses data/ and fails verify.
+    run.say(f"upload it as one zip: python -m zipfile -c {shlex.quote(out + '.zip')} {shlex.quote(out)}")
 
 
 def _report_stage(run: _Run) -> list[str]:
