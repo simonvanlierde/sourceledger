@@ -166,10 +166,10 @@ def test_pudl_downstream_release_names_the_input_for_each_result(
 
 def test_the_website_revision_example_matches_the_pipeline(project: Path) -> None:
     """The browser's recorded example must agree with real fetch/build/validate results."""
-    example = json.loads((ROOT / "docs" / "_data" / "revision.json").read_text())
-    guide = (ROOT / "docs" / "getting-started.md").read_text()
+    example = json.loads((ROOT / "docs" / "_data" / "revision.json").read_text(encoding="utf-8"))
+    guide = (ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
     assert example["before_sha256"][:12] in guide
-    home = (ROOT / "docs" / "index.md").read_text()
+    home = (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
     assert example["before_sha256"] in home
     assert example["after_sha256"] in home
     assert example["problem"] in home
@@ -197,11 +197,11 @@ def test_the_publisher_revision_tutorial_runs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The tutorial creates its own input and manifest, then rebuilds after an edit."""
-    guide = (ROOT / "docs" / "getting-started.md").read_text()
+    guide = (ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     for heading in ("## Create a small source", "## Revise the publisher's file"):
         script = tmp_path / "example.py"
-        script.write_text(_block(guide, heading, "python"))
+        script.write_text(_block(guide, heading, "python"), encoding="utf-8")
         if "Revise" in heading:
             (tmp_path / "before.jsonl").write_bytes(Path("data/fetches.jsonl").read_bytes())
         runpy.run_path(str(script))
@@ -223,7 +223,7 @@ def test_the_publisher_revision_tutorial_runs(
     assert report_mod.verify(Path("release-v1")) == []
     capsys.readouterr()
     run_script = tmp_path / "run.py"
-    run_script.write_text(_block(guide, "## In Python", "python"))
+    run_script.write_text(_block(guide, "## In Python", "python"), encoding="utf-8")
     runpy.run_path(str(run_script))
     out_lines = capsys.readouterr().out.splitlines()
     assert out_lines[:2] == ["[]", "2022 417.06 b5e4e235da30"]
@@ -367,7 +367,7 @@ def test_the_own_fetcher_recipe_records_each_file(tmp_path: Path, monkeypatch: p
 def test_project_stage_recipe_parses_before_loading(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    guide = (ROOT / "docs" / "recipes.md").read_text()
+    guide = (ROOT / "docs" / "recipes.md").read_text(encoding="utf-8")
     namespace = {}
     exec(_block(guide, "## Add a project-specific stage", "python"), namespace)  # noqa: S102
     calls = []

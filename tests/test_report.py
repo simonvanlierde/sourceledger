@@ -419,7 +419,7 @@ def test_report_flags_incomplete_or_obsolete_packages(dataset: list[manifest_mod
 
 
 def test_report_accepts_a_genuinely_empty_dataset(tmp_path: Path) -> None:
-    (tmp_path / "datapackage.json").write_text('{"resources": []}')
+    (tmp_path / "datapackage.json").write_text('{"resources": []}', encoding="utf-8")
     assert "Integrity checks passed" in report([], processed=tmp_path, log=tmp_path / "missing.jsonl")
 
 
@@ -1001,7 +1001,7 @@ def test_file_sources_build_without_a_parser(
     if suffix != ".csv":
         assert not OUT.exists()
     assert f"{len(payload)} bytes -> {out.as_posix()}" in capsys.readouterr().out
-    package = json.loads((out.parent / builder_mod.DATAPACKAGE).read_text())
+    package = json.loads((out.parent / builder_mod.DATAPACKAGE).read_text(encoding="utf-8"))
     (resource,) = package["resources"]
     assert "type" not in resource
     assert resource["path"] == out.name
@@ -1013,7 +1013,7 @@ def test_file_sources_build_without_a_parser(
     out.write_bytes(b"edited")
     assert any("earlier build" in p for p in report_mod.validate(manifest_mod.load_manifest()))
     resource["hash"] = "sha256:" + hashlib.sha256(out.read_bytes()).hexdigest()
-    (out.parent / builder_mod.DATAPACKAGE).write_text(json.dumps(package))
+    (out.parent / builder_mod.DATAPACKAGE).write_text(json.dumps(package), encoding="utf-8")
     assert any("differs from the fetched file" in p for p in report_mod.validate(manifest_mod.load_manifest()))
     out.unlink()
     assert any("missing" in p for p in report_mod.validate(manifest_mod.load_manifest()))

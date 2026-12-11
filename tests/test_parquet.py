@@ -214,7 +214,7 @@ def test_output_format_schema_matches_manifest(tmp_path: Path, output_format: ob
 
     manifest = tmp_path / "sources.toml"
     manifest.write_text(f"output_format = {json.dumps(output_format)}\n", encoding="utf-8", newline="")
-    schema = json.loads(Path(ledger.__file__).with_name("sources.schema.json").read_text())
+    schema = json.loads(Path(ledger.__file__).with_name("sources.schema.json").read_text(encoding="utf-8"))
     accepted = jsonschema.Draft202012Validator(schema).is_valid({"output_format": output_format})
     try:
         manifest_mod.load_manifest(manifest)

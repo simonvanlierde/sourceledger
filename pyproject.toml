@@ -8,7 +8,7 @@ authors = [{ name = "Simon van Lierde", email = "code@duinlab.nl" }]
 license = "MIT"
 license-files = ["LICENSE"]
 # citesync compares keywords with CITATION.cff.
-keywords = ["provenance", "data pipeline", "reproducibility", "open data", "research software", "FAIR"]
+keywords = ["provenance", "data pipeline", "reproducibility", "open data", "research software", "FAIR", "python"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",

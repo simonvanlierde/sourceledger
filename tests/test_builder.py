@@ -602,6 +602,12 @@ def test_a_cell_right_of_the_excel_header_is_refused(tmp_path: Path) -> None:
         builder_mod.parse_xlsx({"id": "x"}, stray)
 
 
+def test_an_empty_excel_sheet_reads_as_an_empty_table(tmp_path: Path) -> None:
+    """As an empty JSON list: no columns, no rows. Fully empty rows don't make a header."""
+    assert builder_mod.parse_xlsx({"id": "x"}, _xlsx(tmp_path)) == ([], [])
+    assert builder_mod.parse_xlsx({"id": "x"}, _xlsx(tmp_path, (None, None), ())) == ([], [])
+
+
 @pytest.mark.parametrize("payload", [b"not a workbook", b"PK\x05\x06" + bytes(18)])
 def test_a_file_that_is_not_a_workbook_is_refused_by_name(payload: bytes) -> None:
     """A damaged download or an empty zip is a one-line error naming the source, not a zipfile traceback."""
