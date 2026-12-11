@@ -6,7 +6,6 @@ import hashlib
 import importlib
 import importlib.util
 import json
-import logging
 import os
 import shutil
 import subprocess
@@ -46,6 +45,7 @@ CODEMETA: dict[str, object] = {
     "url": "https://example.org/ducks",
 }
 OUT = Path("release")
+_ZIP_LINE = "upload it as one zip: python -m zipfile -c release.zip release\n"
 
 
 def _source(sid: str, url: str, *, redistribute: bool, extra: str = "") -> str:
@@ -804,7 +804,7 @@ def test_the_default_release_writes_data_the_package_and_sums(
     assert out.startswith("wrote release/data/open.csv\nwrote release/datapackage.json\nwrote release/SHA256SUMS\n")
     assert "skipped ro-crate: not in release_formats\nskipped croissant: not in release_formats\n" in out
     assert "excluded secret: redistribute is not true\n" in out
-    assert out.endswith("checked SHA256SUMS with sourceledger " + version("sourceledger") + "\n")
+    assert out.endswith("checked SHA256SUMS with sourceledger " + version("sourceledger") + "\n" + _ZIP_LINE)
     assert sorted(_all_files(OUT)) == ["SHA256SUMS", "data/open.csv", "datapackage.json"]
     # The format `sha256sum -b` writes, in path order, so `sha256sum -c SHA256SUMS` passes.
     expected = "".join(
@@ -963,22 +963,23 @@ def test_release_refuses_a_build_that_does_not_validate(capsys: pytest.CaptureFi
 
 
 @pytest.mark.usefixtures("project")
-def test_release_warns_above_zenodos_file_limit(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr(releaser, "_ZENODO_FILES", 3)
-    assert _release(str(OUT), "--dry-run") == 0
-    assert caplog.messages == []
-    monkeypatch.setattr(releaser, "_ZENODO_FILES", 2)
-    with caplog.at_level(logging.WARNING):
-        assert _release(str(OUT)) == 0
-    assert caplog.messages == ["the release has 3 files; Zenodo takes at most 2, so zip them first"]
-    assert sorted(_all_files(OUT)) == ["SHA256SUMS", "data/open.csv", "datapackage.json"]
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+def test_release_ends_with_the_zip_command(dry_run: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Zenodo keeps no folders, so every release says how to upload it as one zip, and that zip verifies."""
+    capsys.readouterr()
+    assert _release(str(OUT), *dry_run) == 0
+    assert capsys.readouterr().out.endswith(_ZIP_LINE)
+    if dry_run:
+        return
+    command = [sys.executable, "-m", "zipfile"]
+    subprocess.run([*command, "-c", "release.zip", "release"], check=True)  # noqa: S603  # this interpreter
+    subprocess.run([*command, "-e", "release.zip", "got"], check=True)  # noqa: S603  # this interpreter
+    assert report_mod.verify(Path("got/release")) == []
 
 
 def test_the_limits_are_the_documented_ones() -> None:
-    """The tests above patch both limits, so only this pins the 100 files and 10 minutes the docs promise."""
-    assert (releaser._ZENODO_FILES, releaser._TIMEOUT_S) == (100, 600)  # noqa: SLF001
+    """A test above patches the time limit, so only this pins the 10 minutes the docs promise."""
+    assert releaser._TIMEOUT_S == 600  # noqa: SLF001
 
 
 def test_a_table_source_that_is_restricted_stays_out_too(project: Path) -> None:
@@ -1707,7 +1708,10 @@ def test_verify_reads_the_package_only_from_a_regular_file(released: Path, capsy
     package = released / "datapackage.json"
     package.unlink()
     os.mkfifo(package)
-    assert report_mod.verify(released) == ["release/datapackage.json is not a regular file"]
+    assert report_mod.verify(released) == [
+        "release/datapackage.json is not a regular file",
+        "release/datapackage.json is listed in SHA256SUMS but missing",
+    ]
     package.unlink()
     package.symlink_to("/dev/zero")
     capsys.readouterr()
@@ -1934,3 +1938,172 @@ def test_max_bytes_bounds_copies_not_a_cache_file_that_is_only_hashed(
     copying = {**cached, "redistribute": True}
     with pytest.raises(ValueError, match=f"exceeds {len(SECRET) // 4} bytes"):
         sourceledger.record(copying, cache, raw=raw, log=raw / "fetches.jsonl")
+
+
+def _append(path: Path, data: bytes) -> None:
+    with path.open("ab") as fh:
+        fh.write(data)
+
+
+# A received folder changed after `release` with both metadata formats, and what `verify` must say about it.
+_SUMS = OUT / "SHA256SUMS"
+_NO_HASH = "0" * 64
+
+
+def _list(name: str) -> None:
+    _append(_SUMS, f"{_NO_HASH} *{name}\n".encode())
+
+
+def _replace_sums_with_a_dangling_link() -> None:
+    _SUMS.unlink()
+    _symlink(_SUMS, Path("nowhere"))
+
+
+def _list_a_link_out_of_the_folder() -> None:
+    _symlink(OUT / "data/link", Path("../../sources.toml"))
+    _list("data/link")
+
+
+def _list_a_symlink_loop() -> None:
+    _symlink(OUT / "loop", Path("loop"))
+    _list("loop")
+
+
+_TAMPERED: dict[str, tuple[Callable[[], object], list[str]]] = {
+    "untouched": (lambda: None, []),
+    "restricted raw file in data/": (
+        lambda: shutil.copy(Path("data/raw/secret.bin"), OUT / "data"),
+        ["release/data/secret.bin is not listed in SHA256SUMS"],
+    ),
+    "restricted raw file at the root": (
+        lambda: shutil.copy(Path("data/raw/secret.bin"), OUT),
+        ["release/secret.bin is not listed in SHA256SUMS"],
+    ),
+    "extra readme": (
+        lambda: (OUT / "README.txt").write_text("hi\n", encoding="utf-8"),
+        ["release/README.txt is not listed in SHA256SUMS"],
+    ),
+    # Finder, Explorer and Windows write these on their own; none holds data.
+    ".DS_Store at the root": (lambda: (OUT / ".DS_Store").write_bytes(b"x"), []),
+    "Thumbs.db in data/": (lambda: (OUT / "data/Thumbs.db").write_bytes(b"x"), []),
+    "desktop.ini deeper down": (
+        lambda: ((OUT / "data/sub").mkdir(), (OUT / "data/sub/desktop.ini").write_bytes(b"x")),
+        [],
+    ),
+    # An AppleDouble file can hold any bytes, so it is not skipped.
+    "._ file in data/": (
+        lambda: (OUT / "data/._open.csv").write_bytes(b"x"),
+        ["release/data/._open.csv is not listed in SHA256SUMS"],
+    ),
+    "junk line in SHA256SUMS": (
+        lambda: _append(_SUMS, b"junk\n"),
+        ["release/SHA256SUMS: line 5 is not `<sha256> *<path>`"],
+    ),
+    "resources emptied": (
+        lambda: (OUT / "datapackage.json").write_text('{"resources": []}', encoding="utf-8"),
+        ["release/datapackage.json does not match its SHA-256 in SHA256SUMS"],
+    ),
+    "package no longer JSON": (
+        lambda: (OUT / "datapackage.json").write_text("{}x", encoding="utf-8"),
+        [
+            "release/datapackage.json is not valid JSON: Extra data: line 1 column 3 (char 2)",
+            "release/datapackage.json does not match its SHA-256 in SHA256SUMS",
+        ],
+    ),
+    "byte appended to the RO-Crate": (
+        lambda: _append(OUT / "ro-crate-metadata.json", b"x"),
+        ["release/ro-crate-metadata.json does not match its SHA-256 in SHA256SUMS"],
+    ),
+    "byte appended to the Croissant": (
+        lambda: _append(OUT / "croissant.json", b"x"),
+        ["release/croissant.json does not match its SHA-256 in SHA256SUMS"],
+    ),
+    "name that climbs out": (
+        lambda: _list("../sources.toml"),
+        ["release/SHA256SUMS: '../sources.toml' is not a file in release"],
+    ),
+    "absolute name": (lambda: _list("/sources.toml"), ["release/SHA256SUMS: '/sources.toml' is not a file in release"]),
+    "listed link out of the folder": (
+        _list_a_link_out_of_the_folder,
+        ["release/SHA256SUMS: 'data/link' is not a file in release"],
+    ),
+    # Windows resolves a name with a NUL, and then finds no such file.
+    "NUL in a listed name": (
+        lambda: _list("a\0b"),
+        [
+            "release/a\x00b is listed in SHA256SUMS but missing"
+            if sys.platform == "win32"
+            else "release/SHA256SUMS: 'a\\x00b' is not a file in release"
+        ],
+    ),
+    # Python 3.12 raises on a loop in resolve(); later versions resolve it and the file test fails.
+    "listed symlink loop": (
+        _list_a_symlink_loop,
+        [
+            "release/loop is listed in SHA256SUMS but missing"
+            if sys.version_info >= (3, 13)
+            else "release/SHA256SUMS: 'loop' is not a file in release"
+        ],
+    ),
+    "SHA256SUMS a dangling link": (_replace_sums_with_a_dangling_link, ["release/SHA256SUMS is missing"]),
+    # By design: without SHA256SUMS only the files the package lists are checked.
+    "SHA256SUMS deleted, so a stray file passes": (
+        lambda: (_SUMS.unlink(), shutil.copy(Path("data/raw/secret.bin"), OUT)),
+        [],
+    ),
+}
+
+
+@pytest.mark.usefixtures("project", "stand_ins")
+@pytest.mark.parametrize("case", _TAMPERED)
+def test_verify_finds_a_received_folder_changed_after_release(case: str) -> None:
+    """Every file `release` did not write but OS junk, and every change to a file it did, is a problem."""
+    sourceledger.release(manifest_mod.load_manifest(), OUT, formats=["ro-crate", "croissant"])
+    tamper, expected = _TAMPERED[case]
+    tamper()
+    assert report_mod.verify(OUT) == expected
+
+
+@pytest.mark.usefixtures("project")
+def test_verify_says_when_there_is_no_sha256sums(capsys: pytest.CaptureFixture[str]) -> None:
+    """A folder without SHA256SUMS passes on its package alone, and the text says so; the JSON has no new field."""
+    assert _release(str(OUT)) == 0
+    capsys.readouterr()
+    assert main(["verify", str(OUT)]) == 0
+    assert capsys.readouterr().out == "0 problems\n"
+    (OUT / "SHA256SUMS").unlink()
+    assert main(["verify", str(OUT)]) == 0
+    assert capsys.readouterr().out == "no SHA256SUMS: checked only the files datapackage.json lists\n0 problems\n"
+    assert main(["verify", str(OUT), "--json"]) == 0
+    without = _json(capsys)
+    assert _release(str(OUT.with_name("again"))) == 0
+    capsys.readouterr()
+    assert main(["verify", "again", "--json"]) == 0
+    assert _json(capsys) == without
+
+
+@pytest.mark.usefixtures("project")
+def test_verify_reports_a_dangling_sha256sums_without_the_no_sums_note(capsys: pytest.CaptureFixture[str]) -> None:
+    assert _release(str(OUT)) == 0
+    _replace_sums_with_a_dangling_link()
+    capsys.readouterr()
+    assert main(["verify", str(OUT)]) == 1
+    assert capsys.readouterr().out == "release/SHA256SUMS is missing\n1 problem\n"
+
+
+@pytest.mark.usefixtures("project")
+def test_the_zip_command_quotes_a_folder_with_a_space(capsys: pytest.CaptureFixture[str]) -> None:
+    """Unquoted, the pasted command writes a zip named `my` of the wrong folder."""
+    assert _release("my rel") == 0
+    assert capsys.readouterr().out.endswith("upload it as one zip: python -m zipfile -c 'my rel.zip' 'my rel'\n")
+
+
+def test_verify_reports_a_package_nested_too_deeply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The depth the JSON decoder reaches before RecursionError depends on the machine, so raise it directly."""
+    (tmp_path / "datapackage.json").write_text("[]", encoding="utf-8")
+
+    def deep(*_args: object, **_kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(report_mod.json, "loads", deep)
+    assert report_mod.verify(tmp_path) == [f"{tmp_path.as_posix()}/datapackage.json is nested too deeply"]

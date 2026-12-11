@@ -1,4 +1,4 @@
-"""just/mutation_diff.py: which mutmut patterns a diff selects."""
+"""just/mutation_patterns.py: which mutmut patterns a diff or a shard selects."""
 
 import os
 import shutil
@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "just" / "mutation_diff.py"
+# just/ sits at the repository root, which is above a nested package; mutmut's copy has it only
+# for a package at the root, and the test then skips.
+SCRIPT = Path(__file__).resolve().parents[1] / "just" / "mutation_patterns.py"
 
 MODULE = """\
 # File comment
@@ -34,7 +36,7 @@ class Duck:
         return "quack" * 2
 """
 
-pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+pytestmark = pytest.mark.skipif(shutil.which("git") is None or not SCRIPT.exists(), reason="needs git and the script")
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -59,13 +61,9 @@ def repo(tmp_path: Path) -> Path:
     return _repo(tmp_path)
 
 
-def _patterns(repo: Path, edit: str, new: str, module: str = "mod.py") -> list[str]:
-    mod = repo / "src" / "pkg" / module
-    text = mod.read_text(encoding="utf-8")
-    assert edit in text
-    mod.write_text(text.replace(edit, new), encoding="utf-8")
+def _run(repo: Path, *args: str) -> list[str]:
     run = subprocess.run(  # noqa: S603  # fixed arguments
-        [sys.executable, str(SCRIPT), "HEAD"],
+        [sys.executable, str(SCRIPT), *args],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -73,6 +71,14 @@ def _patterns(repo: Path, edit: str, new: str, module: str = "mod.py") -> list[s
         env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
     return run.stdout.split()
+
+
+def _patterns(repo: Path, edit: str, new: str, module: str = "mod.py") -> list[str]:
+    mod = repo / "src" / "pkg" / module
+    text = mod.read_text(encoding="utf-8")
+    assert edit in text
+    mod.write_text(text.replace(edit, new), encoding="utf-8")
+    return _run(repo, "--since", "HEAD")
 
 
 def test_a_changed_function_selects_its_mutants(repo: Path) -> None:
@@ -114,3 +120,38 @@ def test_a_non_ascii_module_path_is_selected(tmp_path: Path) -> None:
 def test_a_file_name_that_is_not_utf8_is_skipped(repo: Path) -> None:
     (repo / "src" / "pkg" / os.fsdecode(b"m\xff.py")).write_text(MODULE, encoding="utf-8")
     assert _patterns(repo, "a + 1", "a + 2") == ["pkg.mod.x_plain__mutmut_*"]
+
+
+def test_the_shards_cover_every_function_once(repo: Path) -> None:
+    """Without --since every function with mutants is selected, and N shards split them without overlap."""
+    every = _run(repo)
+    assert sorted(every) == ["pkg.mod.x_below__mutmut_*", "pkg.mod.x_plain__mutmut_*", "pkg.mod.xǁDuckǁquack__mutmut_*"]
+    shards = [_run(repo, "--shard", f"{k}/2") for k in (1, 2)]
+    assert sorted(shards[0] + shards[1]) == sorted(every)
+    assert all(shards)  # balanced: neither group is empty
+
+
+def test_a_single_file_source_is_sharded(repo: Path) -> None:
+    (repo / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["src/pkg/mod.py"]\n', encoding="utf-8")
+    assert "pkg.mod.x_plain__mutmut_*" in _run(repo, "--shard", "1/1")
+
+
+def test_coverage_filtering_runs_once_without_sharding(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "mutate_only_covered_lines = true\n")
+    assert _run(repo, "--shard", "1/2") == ["*"]
+    assert _run(repo, "--shard", "2/2") == []
+
+
+@pytest.mark.parametrize("shard", ["0/2", "3/2", "1", "a/b"])
+def test_a_bad_shard_is_a_usage_error(repo: Path, shard: str) -> None:
+    run = subprocess.run(  # noqa: S603  # fixed arguments
+        [sys.executable, str(SCRIPT), "--shard", shard], cwd=repo, capture_output=True, encoding="utf-8", check=False
+    )
+    assert (run.returncode, "--shard must be K/N" in run.stderr) == (2, True)
+
+
+def test_orphans_are_listed_mutants_no_function_matches(repo: Path) -> None:
+    (repo / "baseline.txt").write_text(
+        "# comment\n\npkg.mod.x_plain__mutmut_1  kept\npkg.mod.x_gone__mutmut_3  renamed away\n", encoding="utf-8"
+    )
+    assert _run(repo, "--orphans", "baseline.txt") == ["pkg.mod.x_gone__mutmut_3"]

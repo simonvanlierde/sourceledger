@@ -21,23 +21,9 @@ request outside what the project sets out to do is closed with a link to this se
 
 ## Set up and check
 
-Use Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
-The `just check` docs step uses the Python version that `docs-site/pyproject.toml` sets.
-From the checkout, install the dependencies and git hooks:
-
-```sh
-uv sync
-uv tool install prek
-prek install
-just check
-```
-
-`just check` runs local Python and documentation checks. `just py-fmt` fixes lint and
-formatting issues. CI also runs the Linux Python 3.12–3.15 matrix and a Windows 3.14
-smoke test. The `platforms` workflow runs the Python 3.15 tests on macOS and Windows
-weekly and on pull requests that change that workflow.
-The citesync hook also requires a name, version, author, licence and DOI in both citation files;
-[citesync.toml](../citesync.toml) lists the required fields.
+[DEVELOPMENT.md](../DEVELOPMENT.md) says how to install the tools, the dependencies
+and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
+formats.
 
 ## Build the documentation
 
@@ -156,20 +142,6 @@ If `just check` fails on a security fix newer than that week, add the package to
   **Breaking**, and put upgrade steps first under the version.
 - **The release notes** are that version's changelog section.
 
-## Make a release
-
-The maintainer first sets `version` and `date-released` in `CITATION.cff`, runs
-`uv version X.Y.Z` for `pyproject.toml` and `uv.lock`, `just citation` for `codemeta.json`, and
-puts the new tag in the `#:schema` line and the `report.schema.json` link of `docs/reference.md`,
-and the new version in the `sourceledger==` pin of `docs/examples/pudl-revisions/generation.py`.
-Commit the version, citation and documentation changes. Then run `just release X.Y.Z`
-to commit the changelog. Review the complete release, run `just review-stamp`, and merge
-all release commits. Update your checkout of `main`, then run `just release X.Y.Z` again
-to sign and push the tag. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
-
-Before a release, list the entry points that take size-capped or user-sized input, or run hot,
-and check each has a benchmark case. Add the missing ones.
-
 ## Benchmarks
 
 A pull request that adds or changes a parser, importer, exporter or other code that takes
@@ -178,18 +150,22 @@ maximum items), so CodSpeed watches it.
 
 ## Sign off your commits
 
-Every commit in a pull request carries a `Signed-off-by:` line, which says you wrote the
+Every commit in a pull request has a `Signed-off-by:` line, which says you wrote the
 change or have the right to submit it under this project's license: the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/). `git commit -s`
 adds the line, and the commit-msg hook refuses a commit without it; after a refusal,
 `git commit -s -F .git/COMMIT_EDITMSG` commits again with the message you wrote.
 
-To add it to commits you already made, run `git fetch origin`, then
-`git rebase --signoff origin/main`. That works in a clone of this repository, where `origin`
-is the only remote. If you work from a fork, use the remote that points at this repository
-(often `upstream`) in place of `origin`. If you have not pushed the branch yet, that is all.
-If you pushed it already, update it with `git push --force-with-lease`, which refuses to
-overwrite work you have not seen. Do not use a plain `git push --force`.
+To sign off commits you already made:
+
+```sh
+git fetch origin
+git rebase --signoff origin/main
+```
+
+From a fork, use the remote pointing at this repository (often `upstream`) instead of `origin`.
+If you already pushed the branch, update it with `git push --force-with-lease`. Do not use
+plain `git push --force`, which can overwrite work you have not seen.
 
 The `dco` workflow checks every pull request, the maintainers' included, and fails on a commit without the line. Only commits a bot wrote in a pull request a bot opened are skipped.
 

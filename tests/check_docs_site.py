@@ -86,3 +86,10 @@ if __name__ == "__main__":
         ("api", "Python API - sourceledger"),
     ):
         check_page(Path("_docs") / f"{name}.html", title)
+    # Source and template files in docs/ that are not reader pages stay out of the site and its search.
+    for source in ("decisions/0000-template", "assets/fonts/index", "og-card"):
+        assert not (Path("_docs") / f"{source}.html").exists(), source
+        assert f"{source}.html" not in Path("_docs/sitemap.xml").read_text(encoding="utf-8"), source
+    # The theme's string and constant colours fail 4.5:1 on the light code surface; dark keeps them.
+    light = Path("docs/assets/brand.css").read_text(encoding="utf-8").split('[data-md-color-scheme="default"] {')[1]
+    assert all(f"--md-code-hl-{token}-color:" in light.split("}")[0] for token in ("string", "constant"))

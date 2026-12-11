@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import errno
 import json
-import logging
 import re
 import shutil
 import subprocess
@@ -28,20 +27,15 @@ from sourceledger.ledger import (
     current_record,
 )
 from sourceledger.manifest import FILE_FORMAT, RELEASE_FORMATS, Source, implemented, output_name, printable, raw_name
-from sourceledger.report import _terms_problems, leaves_folder, read_received, validate
+from sourceledger.report import SUMS, _files, _sums_problems, _terms_problems, validate
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
     from sourceledger.ledger import FetchRecord
 
-_logger = logging.getLogger("sourceledger")
-
 
 CODEMETA = Path("codemeta.json")
-
-
-SUMS = "SHA256SUMS"
 
 
 _DATA = "data"
@@ -57,13 +51,6 @@ _FORMAT_ROCRATE, _FORMAT_CROISSANT = RELEASE_FORMATS
 
 
 _FILES = {_FORMAT_ROCRATE: _ROCRATE, _FORMAT_CROISSANT: _CROISSANT}
-
-
-# A SHA256SUMS line is about 100 bytes, so this lists over half a million files.
-
-
-# Zenodo takes at most 100 files a record; past that, the project zips the folder itself.
-_ZENODO_FILES = 100
 
 
 # The codemeta.json terms each format copies, and those it cannot do without. All are
@@ -212,10 +199,6 @@ def release(  # noqa: PLR0913  # the same project paths and options as the prece
         "formats": {fmt: "written" if fmt in formats else "skipped" for fmt in RELEASE_FORMATS},
         "validators": [],
     }
-    if len(files) > _ZENODO_FILES:
-        _logger.warning(
-            "the release has %d files; Zenodo takes at most %d, so zip them first", len(files), _ZENODO_FILES
-        )
     if dry_run:
         return result
     folder = _part_folder(out_dir)
@@ -509,11 +492,6 @@ def _package(processed: Path, shipped: list[Source]) -> dict[str, Any]:
     return package
 
 
-def _files(folder: Path) -> list[str]:
-    """Every file under `folder` but SHA256SUMS, as sorted paths with `/`."""
-    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / SUMS)
-
-
 def _write_sums(folder: Path, resources: list[dict[str, Any]]) -> None:
     """SHA256SUMS for every other file, as `sha256sum -b` prints it, so `sha256sum -c` checks the folder."""
     digests = {name: _digest(folder / name) for name in _files(folder)}
@@ -534,39 +512,6 @@ def _write_sums(folder: Path, resources: list[dict[str, Any]]) -> None:
         raise ReleaseError(changed)
     lines = "".join(f"{digest} *{name}\n" for name, digest in digests.items())
     (folder / SUMS).write_bytes(lines.encode())
-
-
-def _sums_problems(folder: Path) -> list[str]:
-    """Whether SHA256SUMS lists every other file in `folder`, each with its current SHA-256."""
-    path = folder / SUMS
-    try:
-        text = read_received(path).decode()
-    except FileNotFoundError:
-        return [f"{path.as_posix()} is missing"]
-    except UnicodeDecodeError:
-        return [f"{path.as_posix()} is not UTF-8 text"]
-    except ValueError as refused:
-        return [str(refused)]
-    problems, listed = [], set()
-    for number, line in enumerate(text.splitlines(), 1):
-        match = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
-        if not match:
-            problems.append(f"{path.as_posix()}: line {number} is not `<sha256> *<path>`")
-            continue
-        digest, name = match.groups()
-        name = re.sub(r"^(?:\./)+", "", name)  # as `find . -exec sha256sum` writes it
-        listed.add(name)
-        file = folder / name
-        if leaves_folder(name) or not file.resolve().is_relative_to(folder.resolve()):
-            problems.append(f"{path.as_posix()}: {name!r} is not a file in {folder.as_posix()}")
-        elif not file.is_file():
-            problems.append(f"{file.as_posix()} is listed in {SUMS} but missing")
-        elif _digest(file) != digest:
-            problems.append(f"{file.as_posix()} does not match its SHA-256 in {SUMS}")
-    problems += [
-        f"{(folder / name).as_posix()} is not listed in {SUMS}" for name in _files(folder) if name not in listed
-    ]
-    return problems
 
 
 def _external_records(

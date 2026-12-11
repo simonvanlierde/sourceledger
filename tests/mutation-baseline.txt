@@ -133,19 +133,16 @@ sourceledger.report.x__url__mutmut_16  [-1] of rsplit is the same for any maxspl
 sourceledger.report.x__url__mutmut_19  [-1] of rsplit is the same for any maxsplit of 1 or more
 sourceledger.report.x_read_received__mutmut_3  reading all of it still fails the size check; only the memory bound differs, which no test can see
 sourceledger.report.x_read_received__mutmut_5  one byte past the limit is enough to see it is over; two give the same answer
-sourceledger.report.x_report__mutmut_126  fallback for a key build always writes (path is checked to be a string above)
-sourceledger.report.x_report__mutmut_128  fallback for a key build always writes (path is checked to be a string above)
-sourceledger.report.x_report__mutmut_131  fallback for a key build always writes
-sourceledger.report.x_report__mutmut_132  fallback for a key build always writes (path is checked to be a string above)
-sourceledger.report.x_report__mutmut_163  _url treats None like "", so the default is the same
-sourceledger.report.x_report__mutmut_165  fallback for a key build always writes
-sourceledger.report.x_report__mutmut_201  _url treats None like "", so the default is the same
-sourceledger.report.x_report__mutmut_203  dict.get without a default returns None, which _url treats like ""
-sourceledger.report.x_report__mutmut_236  dict.get without a default returns None, which _url treats like ""
-sourceledger.report.x_report__mutmut_238  dict.get without a default returns None, which _url treats like ""
-sourceledger.report.x_report__mutmut_3  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
-sourceledger.report.x_report__mutmut_6  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
+sourceledger.report.x_report__mutmut_123  fallback for a key build always writes (path is checked to be a string above)
+sourceledger.report.x_report__mutmut_125  fallback for a key build always writes (path is checked to be a string above)
+sourceledger.report.x_report__mutmut_128  fallback for a key build always writes
+sourceledger.report.x_report__mutmut_129  fallback for a key build always writes (path is checked to be a string above)
+sourceledger.report.x_report__mutmut_160  _url treats None like "", so the default is the same
+sourceledger.report.x_report__mutmut_162  fallback for a key build always writes
+sourceledger.report.x_report__mutmut_198  _url treats None like "", so the default is the same
+sourceledger.report.x_report__mutmut_200  dict.get without a default returns None, which _url treats like ""
+sourceledger.report.x_report__mutmut_233  dict.get without a default returns None, which _url treats like ""
+sourceledger.report.x_report__mutmut_235  dict.get without a default returns None, which _url treats like ""
 sourceledger.report.x_status__mutmut_3  an empty source list prints nothing, whatever the width
 sourceledger.report.x_status__mutmut_6  an empty source list prints nothing, whatever the width
 sourceledger.report.x_validate__mutmut_22  the first addition to an empty list
-sourceledger.report.x_verify__mutmut_10  codec names are case-insensitive

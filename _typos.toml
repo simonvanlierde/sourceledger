@@ -9,3 +9,5 @@ intoto = "intoto"
 
 [default.extend-identifiers]
 PNGs = "PNGs"
+# The spelling of the mutmut function.
+walk_mutatable_files = "walk_mutatable_files"
