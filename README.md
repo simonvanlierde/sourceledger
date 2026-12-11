@@ -74,7 +74,7 @@ sourceledger release release-v1 &&
 sourceledger release --check release-v1
 ```
 
-Anyone with the folder can [check it offline](https://simonvanlierde.com/sourceledger/secure-use.html#check-a-dataset-you-downloaded)
+Anyone with the folder can [check it offline](https://simonvanlierde.com/sourceledger/check-a-dataset.html)
 with `sourceledger verify release-v1`. Replace `release-v1` with the folder's name.
 
 ### What to commit

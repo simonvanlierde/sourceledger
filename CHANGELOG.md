@@ -13,6 +13,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 - `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
 - If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
 
+### Added
+
+- A docs page for someone who received a dataset: [Check a dataset you received](docs/check-a-dataset.md) goes from a DOI to a checked folder, says what each `verify` problem line means and where the source terms are, and gives producers a data availability sentence. The old section in Safe use now points to it.
+
 ### Changed
 
 - A small JSON or Excel file can no longer ask `build` for a huge table, even when padded with data that packs to almost nothing. A crafted 200 kB workbook used to take over a gigabyte of memory, and a 53 kB workbook holding one 50 MiB shared string built a 1 GB CSV file. Both are now refused before their table is written. See [limit what a download can cost](docs/secure-use.md#limit-what-a-download-can-cost).
@@ -24,6 +28,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 - `verify` and `release --check` skip `.DS_Store`, `Thumbs.db` and `desktop.ini`, which the OS writes when someone opens the folder.
 - `verify` reports a `datapackage.json` that is not JSON, not UTF-8 or nested too deeply as a problem with exit code 1, instead of a raw Python error with exit code 3. `report` names such a file too.
 - `release` ends with the command to zip the folder, since Zenodo keeps no folders and a file-by-file upload fails `verify`. It replaces the warning above 100 files.
+- The docs menu's "Start" group is now "Learn", and its tutorial entry reads "First run: a publisher revision".
 
 ### Fixed
 
