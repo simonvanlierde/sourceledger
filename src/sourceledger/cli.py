@@ -152,12 +152,12 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def _shown(text: str) -> str:
-    r"""`text` with each control character shown as an escape, such as `\x1b`, but its line breaks kept.
+    r"""`text` with each control character shown as an escape, such as `\x1b`, but its line breaks kept, CRLF as LF.
 
     For errors and warnings, which quote server replies and fetch log fields: an ESC that reached the
     terminal could clear the screen or plant a link. One-line output goes through `printable`.
     """
-    return "\n".join(printable(line) for line in text.split("\n"))
+    return "\n".join(printable(line) for line in text.replace("\r\n", "\n").split("\n"))
 
 
 class _Shown(logging.Formatter):

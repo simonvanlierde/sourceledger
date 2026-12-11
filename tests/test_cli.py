@@ -253,6 +253,15 @@ def test_a_warning_shows_terminal_escapes_as_text_and_keeps_its_line_breaks() ->
     assert (result.returncode, result.stderr.replace(b"\r\n", b"\n")) == (0, b"sourceledger: a\\x1b[2Jb\nc\n")
 
 
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [("a\nb", "a\nb"), ("a\r\nb", "a\nb"), ("a\rb\x1b", "a\\rb\\x1b"), ("a\r\n", "a\n")],
+)
+def test_an_error_keeps_its_line_breaks_lf_or_crlf(text: str, shown: str) -> None:
+    r"""A reason read from a Windows file ends its lines with CRLF; a literal \r before each break is noise."""
+    assert cli._shown(text) == shown  # noqa: SLF001
+
+
 @pytest.mark.usefixtures("project")
 def test_problems_and_their_count_go_to_stdout(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["validate"]) == 1
