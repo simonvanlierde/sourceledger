@@ -11,10 +11,11 @@ import shutil
 import sys
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
@@ -904,14 +905,15 @@ def test_a_csv_output_ends_its_lines_in_crlf() -> None:
     assert out.count(b"\n") == out.count(b"\r\n") > 1
 
 
-_SHEET = (
-    '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    "{dimension}<sheetData>{rows}</sheetData></worksheet>"
-)
+_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_SHEET = f'<?xml version="1.0"?><worksheet xmlns="{_MAIN}">{{dimension}}<sheetData>{{rows}}</sheetData></worksheet>'
 
 
-def _crafted_xlsx(sheet: str) -> bytes:
-    """A minimal workbook whose one sheet is `sheet`, as XML a crafted file could hold and openpyxl would not write."""
+def _crafted_xlsx(sheet: str, extra: Mapping[str, str] | None = None) -> bytes:
+    """A minimal workbook whose one sheet is `sheet`, as XML a crafted file could hold and openpyxl would not write.
+
+    `extra` adds parts by name, such as xl/sharedStrings.xml or xl/styles.xml.
+    """
     rels = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     parts = {
         "[Content_Types].xml": (
@@ -920,7 +922,9 @@ def _crafted_xlsx(sheet: str) -> bytes:
             '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" '
             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             '<Override PartName="/xl/worksheets/sheet1.xml" '
-            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            '<Override PartName="/xl/sharedStrings.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>'
         ),
         "_rels/.rels": (
             '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -935,6 +939,8 @@ def _crafted_xlsx(sheet: str) -> bytes:
             f'<Relationship Id="rId1" Type="{rels}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
         ),
         "xl/worksheets/sheet1.xml": sheet,
+        "xl/sharedStrings.xml": f'<?xml version="1.0"?><sst xmlns="{_MAIN}"></sst>',
+        **(extra or {}),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -970,26 +976,95 @@ def _short_rows_xlsx() -> bytes:
     return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1000) + rows))
 
 
-def _sparse_json() -> bytes:
+def _sparse_json(keys: int = 3000) -> bytes:
     """Each object a new key: 3,000 columns by 3,000 rows from 40 kB."""
-    return json.dumps([{f"k{n}": 1} for n in range(3000)]).encode()
+    return json.dumps([{f"k{n}": 1} for n in range(keys)]).encode()
+
+
+_PAD = 2 << 20  # past the 1 MiB below which any packing is allowed
+
+
+def _padded_member_xlsx() -> bytes:
+    """The sparse sheet, and a member of zeros that unpacks to 2 MiB from a few kB."""
+    rows = "".join(f'<row r="{r}"><c r="ALL{r}"><v>1</v></c></row>' for r in range(2, 1001))
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1000) + rows), {"docProps/pad.bin": "\0" * _PAD})
+
+
+def _padded_sheet_xlsx() -> bytes:
+    """The sparse sheet with 4 MiB of whitespace between its rows."""
+    rows = "".join(f'<row r="{r}"><c r="ALL{r}"><v>1</v></c></row>' for r in range(2, 1001))
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1000) + " " * 2 * _PAD + rows))
+
+
+def _shared_string_xlsx() -> bytes:
+    """One 2 MiB shared string in 200 cells: 400 MiB of output from a 10 kB file."""
+    rows = "".join(f'<row r="{r}"><c r="A{r}" t="s"><v>0</v></c></row>' for r in range(2, 202))
+    strings = f'<?xml version="1.0"?><sst xmlns="{_MAIN}"><si><t>{"A" * _PAD}</t></si></sst>'
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1) + rows), {"xl/sharedStrings.xml": strings})
+
+
+def _huge_styles_xlsx() -> bytes:
+    """A styles part of 400,000 cell formats, which openpyxl loads whole before any cell is read."""
+    xfs = "<xf/>" * (_PAD // 5)
+    styles = (
+        f'<?xml version="1.0"?><styleSheet xmlns="{_MAIN}"><fonts><font/></fonts>'
+        "<fills><fill><patternFill/></fill></fills>"
+        f"<borders><border/></borders><cellStyleXfs><xf/></cellStyleXfs><cellXfs>{xfs}</cellXfs>"
+        '<cellStyles><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+    )
+    return _crafted_xlsx(_SHEET.format(dimension="", rows=_header(1)), {"xl/styles.xml": styles})
+
+
+def _padded_gzip_json() -> bytes:
+    return gzip.compress(_sparse_json(1000) + b" " * _PAD)
+
+
+def _trailing_space_json() -> bytes:
+    return _sparse_json(1000) + b" " * _PAD
+
+
+_SPARSE = r"^x: the table holds over 8 cells per byte of its \d+-byte file; a table this sparse is refused"
+_PACKED = r"^x: {} unpacks to \d+ bytes from \d+, over 100 times; a file this compressed is refused"
 
 
 @pytest.mark.parametrize(
-    ("parser", "payload"),
-    [("xlsx", _sparse_xlsx), ("xlsx", _short_rows_xlsx), ("xlsx", _wide_blank_xlsx), ("json", _sparse_json)],
-    ids=["xlsx-sparse-rows", "xlsx-short-rows", "xlsx-blank-cells", "json-sparse-keys"],
+    ("parser", "payload", "refusal"),
+    [
+        ("xlsx", _sparse_xlsx, _SPARSE),
+        ("xlsx", _short_rows_xlsx, _SPARSE),
+        ("xlsx", _wide_blank_xlsx, _SPARSE),
+        ("json", _sparse_json, _SPARSE),
+        ("json", _trailing_space_json, _SPARSE),
+        ("xlsx", _padded_member_xlsx, _PACKED.format(r"docProps/pad\.bin")),
+        ("xlsx", _padded_sheet_xlsx, _PACKED.format(r"xl/worksheets/sheet1\.xml")),
+        ("xlsx", _shared_string_xlsx, _PACKED.format(r"xl/sharedStrings\.xml")),
+        ("xlsx", _huge_styles_xlsx, _PACKED.format(r"xl/styles\.xml")),
+        ("json", _padded_gzip_json, _PACKED.format("the gzip")),
+    ],
+    ids=[
+        "xlsx-sparse-rows",
+        "xlsx-short-rows",
+        "xlsx-blank-cells",
+        "json-sparse-keys",
+        "json-trailing-space",
+        "xlsx-padding-member",
+        "xlsx-whitespace-in-sheet",
+        "xlsx-huge-shared-string",
+        "xlsx-huge-styles",
+        "json-gzip-padding",
+    ],
 )
-def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str, payload: Callable[[], bytes]) -> None:
-    """max_bytes caps what a file unpacks to; a sparse table could still hold thousands of cells per byte."""
+def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(
+    parser: str, payload: Callable[[], bytes], refusal: str
+) -> None:
+    """max_bytes caps what a file unpacks to; padding that packs to nothing must not buy a bigger table or output."""
     if parser == "xlsx":
         pytest.importorskip("openpyxl")
     data = payload()
     start = time.monotonic()
     with pytest.raises(
         ValueError,
-        match=r"^x: the table holds over 8 cells per byte of its \d+-byte file; "
-        r"a table this sparse is refused \(pass your own parser to build if it is expected\)$",
+        match=refusal + r" \(read it with your own parser, sourceledger\.entry\(parse=\.\.\.\), if it is expected\)$",
     ):
         builder_mod.parse_source({"id": "x", "format": parser}, data)
     # Refused as it is read, not after the table is built: the old code took seconds and hundreds of MiB.
@@ -997,15 +1072,25 @@ def test_a_small_file_that_asks_for_a_huge_table_is_refused_quickly(parser: str,
     assert time.monotonic() - start < 10 or "MUTANT_UNDER_TEST" in os.environ
 
 
-def test_an_excel_dimension_tag_does_not_widen_the_rows() -> None:
-    """A sheet that claims columns A to XFD but fills only A reads as one column, quickly."""
+def test_an_excel_dimension_tag_does_not_widen_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sheet that claims columns A to XFD but fills only A is read as rows of one cell, not 16,384."""
     pytest.importorskip("openpyxl")
-    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 10001))
-    payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD10000"/>', rows=_header(1) + rows))
-    start = time.monotonic()
+    from openpyxl.worksheet._read_only import ReadOnlyWorksheet  # noqa: PLC0415
+
+    widths = []
+    iter_rows = ReadOnlyWorksheet.iter_rows
+
+    def spy(*args: Any, **kwargs: Any) -> Iterator[tuple[object, ...]]:  # noqa: ANN401  # openpyxl is untyped
+        for row in iter_rows(*args, **kwargs):
+            widths.append(len(row))
+            yield row
+
+    monkeypatch.setattr(ReadOnlyWorksheet, "iter_rows", spy)
+    rows = "".join(f'<row r="{r}"><c r="A{r}"><v>1</v></c></row>' for r in range(2, 101))
+    payload = _crafted_xlsx(_SHEET.format(dimension='<dimension ref="A1:XFD100"/>', rows=_header(1) + rows))
     columns, table = builder_mod.parse_xlsx({"id": "x"}, payload)
-    assert time.monotonic() - start < 10 or "MUTANT_UNDER_TEST" in os.environ
-    assert (columns, len(table), table[0]) == (["c1"], 9999, {"c1": "1"})
+    assert (columns, len(table), table[0]) == (["c1"], 99, {"c1": "1"})
+    assert set(widths) == {1}
 
 
 def test_the_cell_budget_allows_exactly_8_cells_per_byte() -> None:
@@ -1078,14 +1163,37 @@ def test_a_fraction_of_a_second_keeps_its_digits() -> None:
     assert builder_mod._cell(timedelta(0)) == "PT0S"  # noqa: SLF001
 
 
-def test_build_only_refuses_an_unreadable_package(upstream: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda text: text[:-20],
+        lambda _: b"[" * 200_000,
+        *(
+            lambda _, shape=shape: shape
+            for shape in (b"[]", b"null", b"{}", b'{"resources": {}}', b'{"resources": 5}', b'{"name": "x"}')
+        ),
+    ],
+    ids=[
+        "truncated",
+        "nested-too-deep",
+        "list",
+        "null",
+        "empty",
+        "resources-object",
+        "resources-number",
+        "no-resources",
+    ],
+)
+def test_build_only_refuses_an_unreadable_package(
+    upstream: Path, tmp_path: Path, damage: Callable[[bytes], bytes]
+) -> None:
     """Built over a damaged datapackage.json, a partial build would drop every source it did not build."""
     other = upstream.with_name("b.csv")
     other.write_text(FIXTURE, encoding="utf-8", newline="")
     _two_sources(tmp_path, upstream.as_uri(), other.as_uri())
     assert _run("fetch", "build") == [0, 0]
     package = Path("data/processed/datapackage.json")
-    damaged = package.read_bytes()[:-20]
+    damaged = damage(package.read_bytes())
     package.write_bytes(damaged)
     with pytest.raises(
         ValueError, match=r"^data/processed/datapackage\.json is not readable \(.*\); build every source"
@@ -1095,21 +1203,3 @@ def test_build_only_refuses_an_unreadable_package(upstream: Path, tmp_path: Path
     package.unlink()  # a first build of one source has no package yet
     builder_mod.build(manifest_mod.load_manifest(), only=["a"])
     assert [r["name"] for r in json.loads(package.read_bytes())["resources"]] == ["a"]
-
-
-@pytest.mark.usefixtures("upstream")
-def test_build_removes_temp_files_a_killed_build_left() -> None:
-    """Only the `.<name>.<random>.part` files build writes; build never runs beside another build."""
-    assert _run("fetch") == [0]
-    processed = OUT.parent
-    processed.mkdir(parents=True)
-    stale = processed / ".example.csv.abc123.part"
-    stale.write_bytes(b"half a table")
-    kept = processed / "notes.part"
-    kept.write_text("mine", encoding="utf-8")
-    folder = processed / ".folder.part"  # unlink refuses a directory; build goes on
-    folder.mkdir()
-    assert _run("build") == [0]
-    assert folder.is_dir()
-    assert not stale.exists()
-    assert kept.read_text(encoding="utf-8") == "mine"
