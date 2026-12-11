@@ -227,7 +227,8 @@ def test_a_warning_shows_terminal_escapes_as_text_and_keeps_its_line_breaks() ->
         "cli.entry(['status'])"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=False)  # noqa: S603
-    assert (result.returncode, result.stderr) == (0, b"sourceledger: a\\x1b[2Jb\nc\n")
+    # Windows ends stderr lines with CRLF.
+    assert (result.returncode, result.stderr.replace(b"\r\n", b"\n")) == (0, b"sourceledger: a\\x1b[2Jb\nc\n")
 
 
 @pytest.mark.usefixtures("project")
