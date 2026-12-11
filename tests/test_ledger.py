@@ -985,3 +985,22 @@ def test_create_closes_the_descriptor_when_fdopen_fails(tmp_path: Path, monkeypa
         ledger._create(tmp_path / "x", 0o600)  # noqa: SLF001
     assert closed == opened
     assert len(opened) == 1
+
+
+@pytest.mark.parametrize(
+    ("tail", "kept"),
+    [
+        (b"\r", b"\r"),  # a whole record ended by a CR: the new line follows it directly
+        (b"\rnot json\r", b"\r"),  # a piece the reader skips is dropped, and only that piece
+        (b'\r{"source_id": "cut\xff', b"\r"),  # cut off inside a character that is not UTF-8
+    ],
+)
+def test_an_append_drops_only_the_last_piece_the_reader_would_skip(tmp_path: Path, tail: bytes, kept: bytes) -> None:
+    """The writer splits the log's end as the reader does, so it never removes a record the reader sees."""
+    log = tmp_path / "fetches.jsonl"
+    first = _record("a", "1").encode()
+    log.write_bytes(first + tail)
+    added = ledger.FetchRecord(source_id="b", url="u", retrieved_at="t", sha256="2" * 64, bytes=1, vintage="")
+    ledger._append(log, added)  # noqa: SLF001
+    assert log.read_bytes() == first + kept + json.dumps(ledger.log_fields(added)).encode() + b"\n"
+    assert set(ledger._last_records(log)) == {"a", "b"}  # noqa: SLF001

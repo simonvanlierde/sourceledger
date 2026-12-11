@@ -57,6 +57,8 @@ sourceledger.fetcher.x__archive__mutmut_30  HTTP header names are case-insensiti
 sourceledger.fetcher.x__archive__mutmut_32  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_34  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_35  HTTP header names are case-insensitive
+sourceledger.fetcher.x__check_not_html__mutmut_23  reading the whole file instead of its first KiB sees the same start, so only memory differs
+sourceledger.fetcher.x__check_not_html__mutmut_24  one byte more of the head cannot change how it starts
 sourceledger.fetcher.x__conditional__mutmut_4  HTTP header names are case-insensitive
 sourceledger.fetcher.x__conditional__mutmut_5  HTTP header names are case-insensitive
 sourceledger.fetcher.x__conditional__mutmut_7  HTTP header names are case-insensitive
@@ -89,7 +91,7 @@ sourceledger.fetcher.xǁ_NoRedirectInwardǁredirect_request__mutmut_5  the base 
 sourceledger.fetcher.xǁ_NoRedirectInwardǁredirect_request__mutmut_6  the base class ignores fp, msg and headers
 sourceledger.fetcher.xǁ_PeerCheckǁconnect__mutmut_4  only for a URL without a host, which never reaches a connection
 sourceledger.fetcher.xǁ_PeerCheckǁconnect__mutmut_9  None is falsy, as False is
-sourceledger.ledger.x__append__mutmut_19  start equals end only after a final newline, where both branches write the same
+sourceledger.ledger.x__append__mutmut_28  codec names are case-insensitive
 sourceledger.ledger.x__history_batches__mutmut_1  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.ledger.x__history_batches__mutmut_15  batch size only: the records read are the same
 sourceledger.ledger.x__history_batches__mutmut_16  batch size only: the records read are the same

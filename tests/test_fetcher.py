@@ -1088,7 +1088,9 @@ def test_an_html_page_for_a_data_url_is_refused(
     """A login or error page served 200 neither replaces the raw file nor reaches the log, whatever its type."""
     calls = _serve(monkeypatch, _Response(FIXTURE.encode()), _Response(page, Content_Type=content_type))
     assert _run("fetch", "fetch") == [0, 3]
-    assert "sent an HTML page" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "sent an HTML page" in err
+    assert 'set format = "file" in sources.toml if the page is the data\n' in err
     assert (len(calls), sleeps) == (2, [])
     assert RAW.read_text(encoding="utf-8") == FIXTURE
     assert len(LOG.read_text(encoding="utf-8").splitlines()) == 1
