@@ -79,12 +79,59 @@ def test_max_bytes_must_be_a_positive_whole_number(
     assert "positive whole number" in capsys.readouterr().err
 
 
-def test_an_empty_manifest_is_no_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A manifest with no `[[source]]` yet is valid: nothing to fetch, build or check."""
-    (tmp_path / "sources.toml").write_text("# no sources yet\n", encoding="utf-8", newline="")
+@pytest.mark.parametrize("text", ["# no sources yet\n", 'name = "co2"\n', "source = []\n"])
+def test_a_manifest_with_no_source_is_refused_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    """The starter, its example still commented out, must not fetch nothing and build an empty package."""
+    (tmp_path / "sources.toml").write_text(text, encoding="utf-8", newline="")
     monkeypatch.chdir(tmp_path)
-    assert manifest_mod.load_manifest() == []
-    assert _run("fetch", "build", "validate") == [0, 0, 0]
+    with pytest.raises(ValueError, match=r"^sources.toml has no \[\[source\]\]; uncomment the example"):
+        manifest_mod.load_manifest()
+    assert _run("fetch", "build", "validate", "status") == [3, 3, 3, 3]
+    assert "uncomment the example [[source]]" in capsys.readouterr().err
+    assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "hint"),
+    [
+        ("sha265", "sha256"),
+        ("max_byte", "max_bytes"),
+        ("redistibute", "redistribute"),
+        ("terms_ur", "terms_url"),
+        ("timeout", "timeout_s"),
+        ("licence", "license"),
+        ("Format", "format"),
+    ],
+)
+def test_a_near_miss_source_key_is_refused(tmp_path: Path, key: str, hint: str) -> None:
+    """A typo in `sha256` or `max_bytes` would leave the source unpinned or uncapped, with no word said."""
+    path = tmp_path / "sources.toml"
+    path.write_text(f'[[source]]\nid = "a"\nstatus = "unimplemented"\n{key} = 1\n', encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"^a: {key!r} is not a sources.toml key; did you mean {hint}\?$"):
+        manifest_mod.load_manifest(path)
+
+
+@pytest.mark.parametrize(
+    "key", ["column_map", "unit", "notes", "skip_rows", "doi", "uid", "ids", "rename", "urls", "names", "stats"]
+)
+def test_a_projects_own_source_key_is_kept(tmp_path: Path, key: str) -> None:
+    """Keys unlike any of sourceledger's are for a project's own reader (docs/reference.md)."""
+    path = tmp_path / "sources.toml"
+    path.write_text(f'[[source]]\nid = "a"\nstatus = "unimplemented"\n{key} = 1\n', encoding="utf-8")
+    assert manifest_mod.load_manifest(path)[0][key] == 1
+
+
+def test_the_loader_knows_every_source_key_the_schema_lists() -> None:
+    assert SCHEMA["$defs"]["source"]["properties"].keys() == manifest_mod._SOURCE_KEYS  # noqa: SLF001
+
+
+def test_a_manifest_error_names_the_manifest_it_read(tmp_path: Path) -> None:
+    path = tmp_path / "typo.toml"
+    path.write_text("[[sources]]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"^{re.escape(path.as_posix())}: 'sources' is not a sources.toml key"):
+        manifest_mod.load_manifest(path)
 
 
 @pytest.mark.parametrize(
@@ -470,6 +517,9 @@ def test_table_fields_needs_a_supported_file_and_unique_names(
         _GOOD + 'release = "2024"\n',
         'release_formats = ["ro-crate", "croissant"]\n' + _GOOD,
         "release_formats = []\n" + _GOOD,
+        "",
+        'name = "co2"\n',
+        "source = []\n",
         'release_formats = ["ro-crate", "ro-crate"]\n' + _GOOD,
         'release_formats = ["zip"]\n' + _GOOD,
         'release_formats = "ro-crate"\n' + _GOOD,
@@ -525,13 +575,17 @@ def test_the_schema_and_the_loader_agree(tmp_path: Path, text: str) -> None:
 def test_init_writes_a_starter_manifest_and_never_overwrites_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The starter names this version's schema and loads as no sources. test_docs runs its example."""
+    """The starter names this version's schema and is refused until its example is uncommented.
+
+    test_docs runs its example.
+    """
     monkeypatch.chdir(tmp_path)
     assert main(["init"]) == 0
     manifest = Path("sources.toml").read_text(encoding="utf-8")
     tagged = SCHEMA["$id"].replace("/main/", f"/v{version('sourceledger')}/")
     assert manifest.splitlines()[0] == f"#:schema {tagged}"
-    assert manifest_mod.load_manifest() == []
+    with pytest.raises(ValueError, match="uncomment the example"):
+        manifest_mod.load_manifest()
     capsys.readouterr()
     assert main(["init"]) == 3
     assert capsys.readouterr().err == (
@@ -623,7 +677,9 @@ def test_manifest_errors_are_exact(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_a_source_without_a_string_id_is_named_exactly(tmp_path: Path) -> None:
     manifest = tmp_path / "sources.toml"
     manifest.write_text("[[source]]\nid = 1\n", encoding="utf-8", newline="")
-    with pytest.raises(ValueError, match=r"^sources.toml: every \[\[source\]\] needs a string id$"):
+    with pytest.raises(
+        ValueError, match=rf"^{re.escape(manifest.as_posix())}: every \[\[source\]\] needs a string id$"
+    ):
         manifest_mod.load_manifest(manifest)
 
 

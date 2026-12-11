@@ -110,6 +110,35 @@ type Source = dict[str, Any]
 # The formats `build._PARSERS` reads; a test keeps the two in step.
 _FORMATS = ("csv", "json", "xlsx")
 _MANIFEST_KEYS = frozenset({"name", "output_format", "release_formats", "source"})
+# The keys of a [[source]] the schema lists, those refused in one included; a test keeps the two in step.
+_SOURCE_KEYS = frozenset(
+    {
+        "archive",
+        "format",
+        "headers",
+        "id",
+        "license",
+        "max_bytes",
+        "name",
+        "output_format",
+        "reason",
+        "redistribute",
+        "release",
+        "release_formats",
+        "sha256",
+        "sheet",
+        "status",
+        "table_fields",
+        "terms",
+        "terms_url",
+        "timeout_s",
+        "url",
+        "vintage",
+    }
+)
+# The keys a typo silently disables: a misspelt required key is refused as missing, a misspelt name
+# falls back to the id. Matching the short ones too would refuse a project's own uid, urls or rename.
+_NEAR_MISS_KEYS = _SOURCE_KEYS - {"id", "url", "status", "name", "reason"}
 # What Data Package v2 asks of a package name.
 _PACKAGE_NAME = re.compile(r"[a-z0-9._-]+")
 # The optional metadata files `release` writes when `release_formats` asks for them.
@@ -125,35 +154,40 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
     for key in sorted(manifest.keys() - _MANIFEST_KEYS):
         close = difflib.get_close_matches(key.lower().replace("-", "_"), _MANIFEST_KEYS, n=1, cutoff=0.6)
         hint = f"; did you mean {close[0]}?" if close else ""
-        msg = f"sources.toml: {key!r} is not a sources.toml key{hint}"
+        msg = f"{path.as_posix()}: {key!r} is not a sources.toml key{hint}"
         raise ValueError(msg)
     _check_output_format(manifest.get("output_format", "csv"))
     _check_release_formats(manifest.get("release_formats", []))
     _check_name(manifest.get("name"))
     sources = manifest.get("source", [])
     if not isinstance(sources, list) or not all(isinstance(s, dict) and isinstance(s.get("id"), str) for s in sources):
-        msg = "sources.toml: every [[source]] needs a string id"
+        msg = f"{path.as_posix()}: every [[source]] needs a string id"
+        raise ValueError(msg)
+    # The starter's example is commented out: fetch would do nothing and build an empty package.
+    if not sources:
+        msg = f"{path.as_posix()} has no [[source]]; uncomment the example [[source]] in it, or add your own"
         raise ValueError(msg)
     _check_ids([s["id"] for s in sources])
     if no_url := [s["id"] for s in implemented(sources) if not isinstance(s.get("url"), str)]:
-        msg = f"implemented sources {no_url} in sources.toml have no url"
+        msg = f"implemented sources {no_url} in {path.as_posix()} have no url"
         raise ValueError(msg)
     # Not isinstance: bool is an int subclass, so `max_bytes = true` would pass as a 1-byte cap.
     caps = {s["id"]: s.get("max_bytes", _MAX_BYTES) for s in sources}
     if bad_cap := [i for i, cap in caps.items() if type(cap) is not int or cap < 1]:
-        msg = f"sources {bad_cap} in sources.toml need max_bytes to be a positive whole number"
+        msg = f"sources {bad_cap} in {path.as_posix()} need max_bytes to be a positive whole number"
         raise ValueError(msg)
     if bad_archive := [s["id"] for s in sources if not isinstance(s.get("archive", False), bool)]:
-        msg = f"sources {bad_archive} in sources.toml need archive to be true or false"
+        msg = f"sources {bad_archive} in {path.as_posix()} need archive to be true or false"
         raise ValueError(msg)
     if bad_timeout := [
         s["id"]
         for s in sources
         if type(timeout := s.get("timeout_s", _BUDGET_S)) not in (int, float) or not 0 < timeout <= sys.float_info.max
     ]:
-        msg = f"sources {bad_timeout} in sources.toml need timeout_s to be a positive finite number"
+        msg = f"sources {bad_timeout} in {path.as_posix()} need timeout_s to be a positive finite number"
         raise ValueError(msg)
     for source in sources:
+        _check_keys(source)
         _check_placement(source)
         _check_text(source)
         _check_url(source)
@@ -185,6 +219,17 @@ def _check_ids(ids: list[str]) -> None:
             raise ValueError(msg)
         if _DEVICE.fullmatch(i):
             msg = f"{i}: the id names a device on Windows, not a file; rename it, as {i}_data"
+            raise ValueError(msg)
+
+
+def _check_keys(source: Source) -> None:
+    """Refuse an unknown key close to an optional one, such as `sha265`: as typed, the source is silently unpinned.
+
+    Other unknown keys are kept, for a project's own reader.
+    """
+    for key in sorted(source.keys() - _SOURCE_KEYS):
+        if close := difflib.get_close_matches(key.lower(), _NEAR_MISS_KEYS, n=1, cutoff=0.8):
+            msg = f"{source['id']}: {key!r} is not a sources.toml key; did you mean {close[0]}?"
             raise ValueError(msg)
 
 
@@ -320,6 +365,19 @@ def select(sources: list[Source], only: Collection[str] | None) -> list[Source]:
         msg = f"ids {unknown} are not in sources.toml"
         raise ValueError(msg)
     return [s for s in sources if s["id"] in only]
+
+
+def runnable(sources: list[Source], only: Collection[str] | None) -> list[Source]:
+    """The implemented sources of `select(sources, only)`, for fetch and build.
+
+    Raises ValueError when `only` names an unimplemented source, which would otherwise be skipped
+    without a word.
+    """
+    chosen = select(sources, only)
+    if only is not None and (idle := [s["id"] for s in chosen if s.get("status") != IMPLEMENTED]):
+        msg = f'ids {idle} are unimplemented; set status = "implemented" to fetch or build them'
+        raise ValueError(msg)
+    return implemented(chosen)
 
 
 def _check_format(source: Source) -> None:

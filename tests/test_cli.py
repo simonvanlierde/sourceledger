@@ -6,12 +6,14 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from support import (
     RAW,
     REPORT_SCHEMA,
     WHEN,
+    _headers,
     _http_error,
     _manifest,
     _report,
@@ -142,6 +145,121 @@ def test_an_unknown_only_id_is_a_usage_error(capsys: pytest.CaptureFixture[str])
         {"message": "ids ['zz'] are not in sources.toml", "help": "run `sourceledger status` to list the source ids"}
     ]
     assert not Path("data").exists()
+
+
+_LATER = '[[source]]\nid = "later"\nstatus = "unimplemented"\n'
+_UNIMPLEMENTED = "ids ['later'] are unimplemented; set status = \"implemented\" to fetch or build them"
+
+
+@pytest.mark.parametrize("argv", [["fetch"], ["fetch", "--dry-run"], ["build"], ["build", "--dry-run"]])
+@pytest.mark.usefixtures("project")
+def test_only_an_unimplemented_source_is_a_usage_error(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Asked for one source by name, the stage must not succeed having done nothing."""
+    manifest = Path("sources.toml")
+    manifest.write_text(manifest.read_text(encoding="utf-8") + _LATER, encoding="utf-8")
+    assert main([*argv, "--only", "later"]) == 2
+    # The id is valid, so "run status to list the source ids" would send the user the wrong way.
+    assert capsys.readouterr().err == f"error: {_UNIMPLEMENTED}\n"
+    assert not Path("data").exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "argv"),
+    [
+        ("[[source]]\nid = 1\n", []),
+        ('[[source]]\nid = "a"\nstatus = "implemented"\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\nmax_bytes = 0\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\ntimeout_s = 0\n', []),
+        ('[[source]]\nid = "a"\nstatus = "unimplemented"\narchive = 1\n', []),
+        (_LATER, ["--only", "later"]),
+    ],
+)
+def test_a_manifest_error_names_the_manifest_given(
+    text: str, argv: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With --manifest other.toml, an error that says "sources.toml" sends the user to the wrong file."""
+    monkeypatch.chdir(tmp_path)
+    Path("other.toml").write_text(text, encoding="utf-8")
+    assert main(["fetch", "--manifest", "other.toml", *argv]) in {2, 3}
+    err = capsys.readouterr().err
+    assert "sources.toml" not in err
+    assert "other.toml" in err or argv
+
+
+@pytest.mark.parametrize("stage", [fetcher_mod.fetch_sources, builder_mod.build_sources])
+def test_the_library_refuses_only_an_unimplemented_source(
+    stage: Callable[..., object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("sources.toml").write_text(_LATER, encoding="utf-8")
+    with pytest.raises(ValueError, match=re.escape(_UNIMPLEMENTED)):
+        stage(manifest_mod.load_manifest(), only=["later"])
+    assert not Path("data").exists()
+
+
+_ESCAPES = "\x1b]8;;https://evil.example\x07click\x1b]8;;\x07\x1b[2J"
+
+
+def _bad_reason(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """A server whose 404 reason phrase holds terminal escapes."""
+    _manifest(Path.cwd(), "https://example.org/a.csv")
+    _serve(monkeypatch, urllib.error.HTTPError("https://example.org/a.csv", 404, _ESCAPES, _headers(), None))
+    return ["fetch"]
+
+
+def _bad_log_field(_: pytest.MonkeyPatch) -> list[str]:
+    """A fetch log, committed and so editable by anyone, with escapes in a field status prints."""
+    assert main(["fetch"]) == 0
+    record = json.loads(LOG.read_text(encoding="utf-8"))
+    LOG.write_text(json.dumps({**record, "retrieved_at": _ESCAPES}) + "\n", encoding="utf-8")
+    return ["status"]
+
+
+def _bad_revision_url(_: pytest.MonkeyPatch) -> list[str]:
+    """A newer log line, with escapes in the url revisions prints."""
+    assert main(["fetch"]) == 0
+    record = json.loads(LOG.read_text(encoding="utf-8"))
+    Path("before.jsonl").write_bytes(LOG.read_bytes())
+    with LOG.open("a", encoding="utf-8") as log:
+        log.write(json.dumps({**record, "sha256": "0" * 64, "url": f"https://example.org/{_ESCAPES}"}) + "\n")
+    return ["revisions", "before.jsonl"]
+
+
+@pytest.mark.parametrize("setup", [_bad_reason, _bad_log_field, _bad_revision_url])
+@pytest.mark.usefixtures("project")
+def test_terminal_escapes_from_a_server_or_a_log_are_shown_as_text(
+    setup: Callable[[pytest.MonkeyPatch], list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An ESC or BEL that reached the terminal could clear the screen or plant a link."""
+    argv = setup(monkeypatch)
+    capsys.readouterr()
+    main(argv)
+    out, err = capsys.readouterr()
+    assert "\\x1b]8;;https://evil.example\\x07click" in out + err
+    assert not re.search(r"[\x07\x1b]", out + err)
+
+
+def test_a_warning_shows_terminal_escapes_as_text_and_keeps_its_line_breaks() -> None:
+    """The retry warning quotes the server's reason phrase; a recovered-log warning can quote the log."""
+    code = (
+        "import logging; from sourceledger import cli; "
+        "cli._HANDLERS['status'] = lambda run: logging.getLogger('sourceledger').warning('a\\x1b[2Jb\\nc') or []; "
+        "cli.entry(['status'])"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=False)  # noqa: S603
+    # Windows ends stderr lines with CRLF.
+    assert (result.returncode, result.stderr.replace(b"\r\n", b"\n")) == (0, b"sourceledger: a\\x1b[2Jb\nc\n")
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [("a\nb", "a\nb"), ("a\r\nb", "a\nb"), ("a\rb\x1b", "a\\rb\\x1b"), ("a\r\n", "a\n")],
+)
+def test_an_error_keeps_its_line_breaks_lf_or_crlf(text: str, shown: str) -> None:
+    r"""A reason read from a Windows file ends its lines with CRLF; a literal \r before each break is noise."""
+    assert cli._shown(text) == shown  # noqa: SLF001
 
 
 @pytest.mark.usefixtures("project")
@@ -661,6 +779,103 @@ def test_a_closed_pipe_ends_the_command_quietly() -> None:
     result = subprocess.run([sys.executable, "-c", code], stdout=write, stderr=subprocess.PIPE, check=False)  # noqa: S603
     os.close(write)
     assert (result.returncode, result.stderr) == (-signal.SIGPIPE, b"")
+
+
+# Past the stdout buffer, so the write itself fails, not only the flush at the end.
+_LARGE = 1_000_000
+_STAGE_OUTPUT = {
+    "small text": (["status"], "run.say('x') or []"),
+    "large text": (["status"], f"run.say('x' * {_LARGE}) or []"),
+    "small json": (["status", "--json"], "run.say('x') or []"),
+    "large json": (["status", "--json"], f"run.result.update(x='x' * {_LARGE}) or []"),
+}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no /dev/full")
+@pytest.mark.parametrize(("argv", "handler"), _STAGE_OUTPUT.values(), ids=_STAGE_OUTPUT)
+def test_a_full_disk_on_stdout_is_one_error_line_and_exit_3(argv: list[str], handler: str) -> None:
+    """`sourceledger status > /dev/full` exited 120 with a traceback; large output gave two error lines."""
+    program = f"from sourceledger import cli; cli._HANDLERS['status'] = lambda run: {handler}; cli.entry({argv!r})"
+    with Path("/dev/full").open("w", encoding="utf-8") as full:
+        result = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", program], stdout=full, stderr=subprocess.PIPE, check=False
+        )
+    assert (result.returncode, result.stderr) == (
+        3,
+        b"error: could not write the output: [Errno 28] No space left on device\n",
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell redirections")
+@pytest.mark.parametrize(
+    ("redirect", "handler", "code"),
+    [
+        (">&-", "run.say('x') or []", 0),
+        (">&-", "(_ for _ in ()).throw(ValueError('bad'))", 3),
+        ("2>&-", "(_ for _ in ()).throw(ValueError('bad'))", 3),
+        ("2>&-", "run.say('x') or []", 0),
+    ],
+)
+def test_a_stream_the_shell_closed_changes_no_exit_code(redirect: str, handler: str, code: int) -> None:
+    """A closed stdout gave exit 1 with a traceback; a closed stderr sent the error to stdout."""
+    program = f"from sourceledger import cli; cli._HANDLERS['status'] = lambda run: {handler}; cli.entry(['status'])"
+    result = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", f'"$@" {redirect}', "_", sys.executable, "-c", program], capture_output=True, check=False
+    )
+    assert result.returncode == code
+    assert b"Traceback" not in result.stderr
+    if redirect == ">&-":
+        assert result.stderr == (b"error: bad\n" if code else b"")
+    if redirect == "2>&-":
+        assert result.stdout == (b"x\n" if code == 0 else b"")
+
+
+class _FailingStdout(io.StringIO):
+    """A stdout that fails on flush, as a small report does, or on write, as one past the buffer does."""
+
+    def __init__(self, error: OSError, *, on_write: bool) -> None:
+        super().__init__()
+        self.error, self.on_write = error, on_write
+
+    def write(self, text: str) -> int:
+        if self.on_write:
+            raise self.error
+        return super().write(text)
+
+    def flush(self) -> None:
+        raise self.error
+
+
+@pytest.mark.parametrize("on_write", [False, True])
+@pytest.mark.parametrize(("argv", "handler"), _STAGE_OUTPUT.values(), ids=_STAGE_OUTPUT)
+@pytest.mark.parametrize(
+    ("error", "stderr"),
+    [
+        (
+            OSError(28, "No space left on device"),
+            "error: could not write the output: [Errno 28] No space left on device\n",
+        ),
+        (BrokenPipeError(32, "Broken pipe"), ""),
+    ],
+)
+def test_main_returns_3_when_stdout_cannot_be_written(
+    error: OSError,
+    stderr: str,
+    argv: list[str],
+    handler: str,
+    on_write: bool,  # noqa: FBT001
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A project calling `main` gets the exit code, not an exception; a reader that went away is not an error.
+
+    Windows has no SIGPIPE, so a closed pipe there is a BrokenPipeError from the write.
+    """
+    monkeypatch.setitem(cli._HANDLERS, "status", eval(f"lambda run: {handler}"))  # noqa: S307, SLF001
+    monkeypatch.setattr(sys, "stdout", _FailingStdout(error, on_write=on_write))
+    assert main(argv) == 3
+    assert sys.stdout.write("ab") == 2  # the stand-in that drops the rest of the output
+    assert capsys.readouterr().err == stderr
 
 
 @pytest.mark.parametrize(

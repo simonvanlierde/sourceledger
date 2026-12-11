@@ -56,7 +56,7 @@ def _terms_problems(source: Source) -> list[str]:
     """What an implemented source is missing of its reuse terms: in the publisher's words, and machine-readable."""
     sid, problems = source["id"], []
     if not (source.get("terms") and source.get("terms_url")):
-        problems.append(f"{sid}: no terms or terms_url; record the publisher's reuse terms")
+        problems.append(f"{sid}: needs both terms and terms_url; record the publisher's reuse terms and where they are")
     license_ = source.get("license")
     if not (isinstance(license_, str) and license_.strip()):
         problems.append(f"{sid}: no license; give the SPDX id of the terms, or LicenseRef-<name> for custom ones")

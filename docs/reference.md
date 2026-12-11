@@ -47,7 +47,10 @@ JSON input must be an array of objects. Numbers keep their spelling: `1e5` stays
 `format = "file"` keeps archives, rasters and other files unchanged, without unpacking or parsing them. A copied CSV or Parquet file can [declare its columns](#columns-for-copied-tables).
 
 `validate` reports a missing `terms`, `terms_url`, `license` or `redistribute`. The other
-keys are checked when the manifest loads. Keys not listed here are kept for your own reader.
+keys are checked when the manifest loads. Keys not listed here are kept for your own reader,
+unless one is close to an optional key, such as `sha265` for `sha256`. That one is refused, with the key it is close to,
+because a misspelt `sha256` or `max_bytes` would leave the source unpinned or uncapped. Keys close to `id`, `url`,
+`status`, `name` or `reason`, such as `uid` or `urls`, are kept: a misspelt required key is refused as missing.
 
 For checks in an editor with a TOML language server (Tombi, Taplo), put this line at the
 top of `sources.toml`. `init` writes it with the version you have installed in place of the
@@ -89,7 +92,8 @@ against `SHA256SUMS`.
 These are the only top-level keys: `name`, `output_format`, `release_formats` and `[[source]]`. Any other, such as a misspelt
 `[[sources]]`, is refused, with the intended name when one is close, so a typo never reads as
 an empty manifest.
-A source table may hold extra keys for your own reader.
+A manifest needs at least one `[[source]]`. The starter that `init` writes has only a commented-out
+example, so uncomment it or add your own source before you run `fetch`.
 
 ### Table output format
 
@@ -242,7 +246,7 @@ the other resources and their revisions. Dataset releases preserve this field.
 | Option | Stages | Effect |
 | --- | --- | --- |
 | `--manifest PATH` | all but `revisions` and `verify` | Read this manifest instead of `./sources.toml`. The data folder stays `data/` in the current directory. |
-| `--only ID` | `fetch`, `build`, `validate` | Work on just this source; repeat it for more. `build --only` keeps the other sources' entries in `datapackage.json` as the last build wrote them, and `validate --only` skips the checks that cover the whole output. |
+| `--only ID` | `fetch`, `build`, `validate` | Work on just this source; repeat it for more. `build --only` keeps the other sources' entries in `datapackage.json` as the last build wrote them, and `validate --only` skips the checks that cover the whole output. `fetch --only` and `build --only` refuse an unimplemented source. |
 | `--dry-run` | `fetch`, `record`, `build`, `release` | Say what would happen and write nothing: no download, no log line, no output. `build --dry-run` still checks each raw file against its fetch record, `record --dry-run` still checks and hashes the file, and `release --dry-run` still runs `validate`. |
 | `--json` | `fetch`, `record`, `build`, `validate`, `status`, `revisions`, `verify`, `release` | Print one JSON object on stdout instead of text; see [JSON reports](#json-reports). |
 
@@ -265,8 +269,8 @@ every system, also when redirected to a file on Windows.
 | --- | --- |
 | 0 | Done, with nothing to report. `revisions` exits 0 when sources changed: your downstream checks decide what a revision breaks. `report` exits 0 when it writes a report, even one that lists problems. |
 | 1 | Problems found: `validate` or `verify` found at least one, or `release` refused its input or found a problem in the folder. |
-| 2 | Usage error: an unknown stage or option, a missing argument, a single release given to `revisions`, or an `--only` or `record` id that is not in `sources.toml`, a `--retrieved-at` that is not an ISO 8601 time, or `record ID -` with no input piped to stdin. Nothing is written. |
-| 3 | Could not run: a missing or invalid file (for `revisions OLD NEW`, a path that is no release, or a `datapackage.json` that is not JSON or has no `resources`), a failed download, another fetch holding the lock, a validator `release` needs that is not installed or that stopped without a result, or an unexpected error such as a project's parser failing, printed as one `error:` line with its type. When some sources fail to fetch, the others are still written and logged. |
+| 2 | Usage error: an unknown stage or option, a missing argument, a single release given to `revisions`, or an `--only` or `record` id that is not in `sources.toml`, an `--only` id of an unimplemented source for `fetch` or `build`, a `--retrieved-at` that is not an ISO 8601 time, or `record ID -` with no input piped to stdin. Nothing is written. |
+| 3 | Could not run: a missing or invalid file (for `revisions OLD NEW`, a path that is no release, or a `datapackage.json` that is not JSON or has no `resources`), a failed download, another fetch holding the lock, a validator `release` needs that is not installed or that stopped without a result, command output that cannot be written, such as stdout redirected to a full disk, or an unexpected error such as a project's parser failing, printed as one `error:` line with its type. When some sources fail to fetch, the others are still written and logged. |
 | 130 | Interrupted with Ctrl-C. The help message explains how to retry. For `record ID -`, check the recorded file and fetch log, then pipe in the input again if needed. With `--json` the report still prints, and `fetch` lists the sources fetched before. The command ends by SIGINT, so a shell loop around it stops too. On Windows it exits 130. `main()` returns 130, so a project's own command calls `sourceledger.entry()` to end by SIGINT ([custom readers](recipes.md#write-a-custom-reader)). |
 
 ## JSON reports
