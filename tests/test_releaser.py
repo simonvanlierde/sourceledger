@@ -2027,7 +2027,15 @@ _TAMPERED: dict[str, tuple[Callable[[], object], list[str]]] = {
         _list_a_link_out_of_the_folder,
         ["release/SHA256SUMS: 'data/link' is not a file in release"],
     ),
-    "NUL in a listed name": (lambda: _list("a\0b"), ["release/SHA256SUMS: 'a\\x00b' is not a file in release"]),
+    # Windows resolves a name with a NUL, and then finds no such file.
+    "NUL in a listed name": (
+        lambda: _list("a\0b"),
+        [
+            "release/a\x00b is listed in SHA256SUMS but missing"
+            if sys.platform == "win32"
+            else "release/SHA256SUMS: 'a\\x00b' is not a file in release"
+        ],
+    ),
     # Python 3.12 raises on a loop in resolve(); later versions resolve it and the file test fails.
     "listed symlink loop": (
         _list_a_symlink_loop,
