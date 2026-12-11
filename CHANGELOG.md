@@ -11,6 +11,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 ### Fixed
 
 - The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
+- Code strings and constants on the docs site now meet 4.5:1 contrast in light mode.
+- The home page's validation result now wraps on a phone instead of hiding "re-run build" off screen.
+  The revised value is marked in the table, and screen readers no longer read the flow's arrows.
+- The ADR template, the font notice and the social card source no longer appear in the site, its search or its sitemap.
 
 ## [0.9.0] - 2026-12-02
 
