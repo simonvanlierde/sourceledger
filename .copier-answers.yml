@@ -10,6 +10,7 @@ decision_records: false
 dependency_bot: renovate
 docs_engine: zensical
 extras:
+- codecov
 - codspeed
 - cold_install
 - platforms

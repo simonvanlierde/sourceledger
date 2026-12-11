@@ -71,7 +71,15 @@ jobs:
       # Windows tests skip POSIX-only calls that ty still sees.
       - run: uv run ty check
         if: runner.os != 'Windows'
-      - run: uv run pytest --cov
+      - run: uv run pytest --cov --cov-report=xml
+
+      # Dependabot pull requests get no secrets, so their upload fails without failing CI.
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        # Once per run: every matrix job measures the same code.
+        if: matrix.python == '3.15'
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
 
   api:
     # Fails when the public API lost or changed something since the last git tag,
