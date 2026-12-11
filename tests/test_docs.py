@@ -265,13 +265,14 @@ def test_the_check_a_dataset_page_matches_verify(project: Path, capsys: pytest.C
     download, unzip = _block(page, "## Get the folder", "sh").strip().splitlines()
     assert download.startswith("uvx zenodo_get 10.5281/zenodo.N")
     assert _shell(unzip) == [0]
+    outputs = re.findall(r"```text \{[^}]*\}\n(.*?)```", page, re.DOTALL)
+    assert len(outputs) == 4
     capsys.readouterr()
     assert _shell(_block(page, "## Check the files", "sh")) == [0]
-    assert capsys.readouterr().out == _block(page, "## What a pass looks like", "text")
+    assert capsys.readouterr().out == outputs[0]
     shutil.copytree("release-v1", "pristine")
 
-    printed = set()
-    for change in ("tamper", "add", "flatten", "no sums"):
+    for change, shown in zip(("tamper", "add", "flatten", "no sums"), [*outputs[1:], None], strict=True):
         shutil.rmtree("release-v1")
         shutil.copytree("pristine", "release-v1")
         data = Path("release-v1/data")
@@ -283,14 +284,12 @@ def test_the_check_a_dataset_page_matches_verify(project: Path, capsys: pytest.C
             (data / "co2.csv").rename("release-v1/co2.csv")
         else:
             Path("release-v1/SHA256SUMS").unlink()
-        assert main(["verify", "release-v1"]) == (0 if change == "no sums" else 1)
-        printed |= {_hashes(line) for line in capsys.readouterr().out.splitlines()}
-    table = page.split("\n## What a problem means\n", 1)[1].split("\n## ", 1)[0]
-    quoted = re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)
-    assert len(quoted) == 4
-    assert {_hashes(line) for line in quoted} <= printed
-    assert "`no SHA256SUMS: checked only the files datapackage.json lists`" in page
-    assert "no SHA256SUMS: checked only the files datapackage.json lists" in printed
+        assert main(["verify", "release-v1"]) == (0 if shown is None else 1)
+        printed = capsys.readouterr().out
+        if shown is None:
+            assert f"`{printed.splitlines()[0]}`" in page
+        else:
+            assert _hashes(printed) == _hashes(shown)
 
     shutil.rmtree("release-v1")
     shutil.copytree("pristine", "release-v1")

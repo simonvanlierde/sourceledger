@@ -44,7 +44,7 @@ after the release.
 
 ## What a pass looks like
 
-```text
+```text { .wrap .no-copy }
 0 problems
 ```
 
@@ -56,12 +56,31 @@ goes unnoticed, so ask the producer for the missing `SHA256SUMS`.
 
 `verify` prints one line per problem, then the count, and exits 1.
 
-| Line | Meaning | What to do |
-| --- | --- | --- |
-| `release-v1/data/co2.csv hashes to sha256:bf80e4fe67ff, not the hash the package lists` | The file changed after the release. | Download the zip again. If it still fails, tell the producer. |
-| `release-v1/data/co2.csv does not match its SHA-256 in SHA256SUMS` | The same change, found through `SHA256SUMS`. | As above. |
-| `release-v1/data/raw.csv is not listed in SHA256SUMS` | A file was added after the release. It may be a source file the producer may not share. | Don't use or pass on that file. Tell the producer. |
-| `release-v1: resource 'data/co2.csv' is missing` | The files were uploaded one by one, so `data/` was lost. `co2.csv is not listed in SHA256SUMS` comes with it. | Move the data files into `data/` and run `verify` again. Ask the producer to upload one zip. |
+```text { .wrap .no-copy }
+release-v1/data/co2.csv hashes to sha256:bf80e4fe67ff, not the hash the package lists
+release-v1/data/co2.csv does not match its SHA-256 in SHA256SUMS
+2 problems
+```
+
+The file changed after the release. Download the zip again. If it still fails, tell the producer.
+
+```text { .wrap .no-copy }
+release-v1/data/raw.csv is not listed in SHA256SUMS
+1 problem
+```
+
+A file was added after the release. It may be a source file that the producer may not share.
+Don't use or pass on that file, and tell the producer.
+
+```text { .wrap .no-copy }
+release-v1: resource 'data/co2.csv' is missing
+release-v1/data/co2.csv is listed in SHA256SUMS but missing
+release-v1/co2.csv is not listed in SHA256SUMS
+3 problems
+```
+
+The files were uploaded one by one, so the `data/` folder was lost. Move the data files into
+`data/` and run `verify` again. Ask the producer to upload the release as one zip.
 
 An exit code of 3 means `verify` could not check the folder, for example
 `error: release-v1/datapackage.json is missing`. Pass the folder that holds `datapackage.json`.
