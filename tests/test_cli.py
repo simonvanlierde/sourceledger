@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from support import (
     RAW,
     REPORT_SCHEMA,
     WHEN,
+    _headers,
     _http_error,
     _manifest,
     _report,
@@ -171,6 +173,61 @@ def test_the_library_refuses_only_an_unimplemented_source(
     with pytest.raises(ValueError, match=re.escape(_UNIMPLEMENTED)):
         stage(manifest_mod.load_manifest(), only=["later"])
     assert not Path("data").exists()
+
+
+_ESCAPES = "\x1b]8;;https://evil.example\x07click\x1b]8;;\x07\x1b[2J"
+
+
+def _bad_reason(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """A server whose 404 reason phrase holds terminal escapes."""
+    _manifest(Path.cwd(), "https://example.org/a.csv")
+    _serve(monkeypatch, urllib.error.HTTPError("https://example.org/a.csv", 404, _ESCAPES, _headers(), None))
+    return ["fetch"]
+
+
+def _bad_log_field(_: pytest.MonkeyPatch) -> list[str]:
+    """A fetch log, committed and so editable by anyone, with escapes in a field status prints."""
+    assert main(["fetch"]) == 0
+    record = json.loads(LOG.read_text(encoding="utf-8"))
+    LOG.write_text(json.dumps({**record, "retrieved_at": _ESCAPES}) + "\n", encoding="utf-8")
+    return ["status"]
+
+
+def _bad_revision_url(_: pytest.MonkeyPatch) -> list[str]:
+    """A newer log line, with escapes in the url revisions prints."""
+    assert main(["fetch"]) == 0
+    record = json.loads(LOG.read_text(encoding="utf-8"))
+    Path("before.jsonl").write_bytes(LOG.read_bytes())
+    with LOG.open("a", encoding="utf-8") as log:
+        log.write(json.dumps({**record, "sha256": "0" * 64, "url": f"https://example.org/{_ESCAPES}"}) + "\n")
+    return ["revisions", "before.jsonl"]
+
+
+@pytest.mark.parametrize("setup", [_bad_reason, _bad_log_field, _bad_revision_url])
+@pytest.mark.usefixtures("project")
+def test_terminal_escapes_from_a_server_or_a_log_are_shown_as_text(
+    setup: Callable[[pytest.MonkeyPatch], list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An ESC or BEL that reached the terminal could clear the screen or plant a link."""
+    argv = setup(monkeypatch)
+    capsys.readouterr()
+    main(argv)
+    out, err = capsys.readouterr()
+    assert "\\x1b]8;;https://evil.example\\x07click" in out + err
+    assert not re.search(r"[\x07\x1b]", out + err)
+
+
+def test_a_warning_shows_terminal_escapes_as_text_and_keeps_its_line_breaks() -> None:
+    """The retry warning quotes the server's reason phrase; a recovered-log warning can quote the log."""
+    code = (
+        "import logging; from sourceledger import cli; "
+        "cli._HANDLERS['status'] = lambda run: logging.getLogger('sourceledger').warning('a\\x1b[2Jb\\nc') or []; "
+        "cli.entry(['status'])"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=False)  # noqa: S603
+    assert (result.returncode, result.stderr) == (0, b"sourceledger: a\\x1b[2Jb\nc\n")
 
 
 @pytest.mark.usefixtures("project")
@@ -689,6 +746,74 @@ def test_a_closed_pipe_ends_the_command_quietly() -> None:
     result = subprocess.run([sys.executable, "-c", code], stdout=write, stderr=subprocess.PIPE, check=False)  # noqa: S603
     os.close(write)
     assert (result.returncode, result.stderr) == (-signal.SIGPIPE, b"")
+
+
+_SAYS_X = "from sourceledger import cli; cli._HANDLERS['status'] = lambda run: run.say('x') or []; "
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no /dev/full")
+@pytest.mark.parametrize("argv", [["status"], ["status", "--json"]])
+def test_a_full_disk_on_stdout_is_one_error_line_and_exit_3(argv: list[str]) -> None:
+    """`sourceledger status > /dev/full` exited 120 with a traceback."""
+    with Path("/dev/full").open("w", encoding="utf-8") as full:
+        result = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", f"{_SAYS_X}cli.entry({argv!r})"], stdout=full, stderr=subprocess.PIPE, check=False
+        )
+    assert (result.returncode, result.stderr) == (
+        3,
+        b"error: could not write the output: [Errno 28] No space left on device\n",
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell redirections")
+@pytest.mark.parametrize(
+    ("redirect", "handler", "code"),
+    [
+        (">&-", "run.say('x') or []", 0),
+        (">&-", "(_ for _ in ()).throw(ValueError('bad'))", 3),
+        ("2>&-", "(_ for _ in ()).throw(ValueError('bad'))", 3),
+        ("2>&-", "run.say('x') or []", 0),
+    ],
+)
+def test_a_stream_the_shell_closed_changes_no_exit_code(redirect: str, handler: str, code: int) -> None:
+    """A closed stdout gave exit 1 with a traceback; a closed stderr sent the error to stdout."""
+    program = f"from sourceledger import cli; cli._HANDLERS['status'] = lambda run: {handler}; cli.entry(['status'])"
+    result = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", f'"$@" {redirect}', "_", sys.executable, "-c", program], capture_output=True, check=False
+    )
+    assert result.returncode == code
+    assert b"Traceback" not in result.stderr
+    if redirect == "2>&-":
+        assert result.stdout == (b"x\n" if code == 0 else b"")
+
+
+class _FailingStdout(io.StringIO):
+    def __init__(self, error: OSError) -> None:
+        super().__init__()
+        self.error = error
+
+    def flush(self) -> None:
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "stderr"),
+    [
+        (
+            OSError(28, "No space left on device"),
+            "error: could not write the output: [Errno 28] No space left on device\n",
+        ),
+        (BrokenPipeError(32, "Broken pipe"), ""),
+    ],
+)
+def test_main_returns_3_when_stdout_cannot_be_written(
+    error: OSError, stderr: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A project calling `main` gets the exit code, not an exception; a reader that went away is not an error."""
+    monkeypatch.setitem(cli._HANDLERS, "status", lambda run: run.say("x") or [])  # noqa: SLF001
+    monkeypatch.setattr(sys, "stdout", _FailingStdout(error))
+    assert main(["status"]) == 3
+    assert capsys.readouterr().err == stderr
 
 
 @pytest.mark.parametrize(
