@@ -433,11 +433,11 @@ def build(
     A copied table can declare its columns with `table_fields`. For other tables, `parse` reads
     each raw file; the default reads CSV, JSON and Excel by format.
     `output_format` selects CSV or Parquet with zstd compression and an explicit string schema.
-    Left out, it is the Manifest's `output_format`, or CSV for a plain list of sources.
+    Left out or None, it is the Manifest's `output_format`, or CSV for a plain list of sources.
     Parquet needs the parquet extra and writes batches of at most 10,000 rows.
     Then writes `processed/datapackage.json`, a Frictionless Data Package (v2) describing every
     output: its columns, size and SHA-256, its source URL and licence, and its fetch record.
-    The package is called `name`, or else the Manifest's `name`; without one, the `[project]` name
+    The package is called `name`, or else (None too) the Manifest's `name`; without one, the `[project]` name
     in ./pyproject.toml, or else the current folder's name, either made lower case.
     `build_revision`, if supplied, records the code revision in each rebuilt resource.
     Identical inputs and revision give the same files.

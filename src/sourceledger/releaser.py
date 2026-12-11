@@ -170,7 +170,7 @@ def release(  # noqa: PLR0913  # the same project paths and options as the prece
     need no build output and the package contains their fingerprints, without local paths.
     Pass the same `log` as `record` so the release can also exclude earlier revisions.
     `dry_run` checks the input and returns what would be written, without writing. `name` is
-    passed to `validate`. Left out, `formats`, `output_format` and `name` are the Manifest's
+    passed to `validate`. Left out or None, `formats`, `output_format` and `name` are the Manifest's
     `release_formats`, `output_format` and `name`; for a plain list of sources, no optional
     formats, CSV and no name.
 

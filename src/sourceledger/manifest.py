@@ -10,7 +10,7 @@ import tomllib
 from collections import Counter
 from importlib.metadata import version
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, SupportsIndex, overload
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
@@ -107,25 +107,50 @@ _RESERVED_HEADERS = frozenset({"user-agent", "accept-encoding", "if-none-match",
 type Source = dict[str, Any]
 
 
+# Marks a Manifest setting the caller left out, so None can still be passed as a name.
+_UNSET: Any = object()
+_DEFAULT_SETTINGS: dict[str, Any] = {"name": None, "output_format": "csv", "release_formats": ()}
+
+
 class Manifest(list[Source]):
     """The `[[source]]` tables of sources.toml, with the project settings above them.
 
     `build`, `validate` and `release` use these settings for an argument the caller leaves out.
-    A filtered copy is a plain list, without the settings: pass `only=` to a stage instead.
+    `Manifest(manifest)`, `.copy()` and a slice keep the settings; an argument given to
+    `Manifest(...)` wins over the one it copies. Any other new list, such as a comprehension,
+    `list(manifest)`, `sorted` or `+`, is a plain list without them: pass `only=` to `build` or
+    `validate`, or wrap the list in `Manifest(...)` with the settings.
     """
+
+    name: str | None
+    output_format: str
+    release_formats: tuple[str, ...]
 
     def __init__(
         self,
         sources: Iterable[Source],
         *,
-        name: str | None = None,
-        output_format: str = "csv",
-        release_formats: tuple[str, ...] = (),
+        name: str | None = _UNSET,
+        output_format: str = _UNSET,
+        release_formats: tuple[str, ...] = _UNSET,
     ) -> None:
         super().__init__(sources)
-        self.name = name
-        self.output_format = output_format
-        self.release_formats = release_formats
+        for key, given in (("name", name), ("output_format", output_format), ("release_formats", release_formats)):
+            inherited = getattr(sources, key) if isinstance(sources, Manifest) else _DEFAULT_SETTINGS[key]
+            setattr(self, key, inherited if given is _UNSET else given)
+
+    def copy(self) -> Manifest:
+        """A shallow copy with the same settings."""
+        return Manifest(self)
+
+    @overload
+    def __getitem__(self, index: SupportsIndex) -> Source: ...
+    @overload
+    def __getitem__(self, index: slice) -> Manifest: ...
+    def __getitem__(self, index: SupportsIndex | slice) -> Source | Manifest:
+        if isinstance(index, slice):
+            return Manifest(super().__getitem__(index), **{k: getattr(self, k) for k in _DEFAULT_SETTINGS})
+        return super().__getitem__(index)
 
 
 def setting[T](sources: list[Source], key: str, given: T | None, default: T) -> T:

@@ -10,7 +10,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Upgrade notes
 
-- **Breaking:** `load_manifest()` now returns a `Manifest`: the list of sources as before, with the project settings `name`, `output_format` and `release_formats` as attributes. `build`, `validate` and `release` use them when you leave the matching argument out, so they now agree with the commands. A plain list of sources, such as a filtered copy, still gets CSV, no package name and no optional release formats: pass `only=` to the stage instead of filtering. To keep the old behaviour, pass `list(sources)`.
+- **Breaking:** `load_manifest()` now returns a `Manifest`: the list of sources as before, with the project settings `name`, `output_format` and `release_formats` as attributes. `build`, `validate` and `release` use them when you leave the matching argument out, so they now agree with the commands. `Manifest(sources)`, `sources.copy()` and a slice keep the settings. Any other list, such as a comprehension, `list(sources)`, `sorted(sources)` or `sources + more`, still gets CSV, no package name and no optional release formats: pass `only=` to `build` or `validate` instead of filtering, or wrap the list in `Manifest(...)` with the settings. An explicit `None`, as in `validate(sources, name=None)`, now also means "take it from the Manifest", so it no longer skips the name check; to keep the old behaviour, including skipping that check, pass `list(sources)`.
 - **Breaking:** `load_output_format`, `load_package_name` and `load_release_formats` are gone. Read the setting from the `Manifest`, or leave the argument out; see the code below. `release_formats` is a tuple, where `load_release_formats` returned a list.
 - **Breaking:** `status()` returns one record per source, the objects `status --json` prints under `sources`, instead of lines of text. Format them yourself; see the code below.
 - `sourceledger.load_manifest` and every stage now refuse a `sources.toml` with no `[[source]]`. If you start from `init`, uncomment its example source or add your own first.
@@ -35,7 +35,8 @@ sourceledger.build(sources)
 sourceledger.release(sources, out)
 print(sources.output_format, sources.name, sources.release_formats)
 for row in sourceledger.status(sources):
-    print(row["source_id"], row["status"], row["retrieved_at"] or "never", row["sha256"])
+    fetched = "never" if row["retrieved_at"] is None else row["retrieved_at"] or f"recorded {row['recorded_at']}"
+    print(row["source_id"], row["status"], fetched, (row["sha256"] or "-")[:12])
 ```
 
 ### Added

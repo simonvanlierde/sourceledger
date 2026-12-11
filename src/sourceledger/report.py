@@ -81,9 +81,9 @@ def validate(
     output: files no source owns, and the package's list of sources. Raises ValueError for an
     id the manifest does not have.
     `output_format` must match the build: CSV or Parquet (needs the parquet extra). `name`, the
-    package name sources.toml sets, must be the one datapackage.json has. Left out, both are the
-    Manifest's settings; for a plain list of sources, CSV and no name check, since the fallback
-    names differ between checkouts.
+    package name sources.toml sets, must be the one datapackage.json has. Left out or None, both
+    are the Manifest's settings; for a plain list of sources, CSV and no name check, since the
+    fallback names differ between checkouts. To skip the name check for a Manifest, pass `list(sources)`.
     """
     output_format = setting(sources, "output_format", output_format, "csv")
     name = setting(sources, "name", name, None)

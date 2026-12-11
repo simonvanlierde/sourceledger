@@ -125,7 +125,7 @@ its raw file: a two-column table of 200,000 rows came out 14 times larger. Parqu
 once per column chunk; the same table was smaller than its raw file. Use Parquet for large tables.
 `data/processed/` holds only build outputs and `datapackage.json`: `validate` reports any other file there, so keep a project's own files elsewhere, as `data/extra/`.
 When switching formats, move old outputs out of `data/processed/` before rebuilding; `validate` reports them as unclaimed files.
-In Python, `build`, `validate` and `release` take `output_format` from the `Manifest` that `load_manifest` returns. A plain list of sources, such as a filtered copy, gets CSV: pass `only=` instead of filtering, or pass `output_format=`.
+In Python, `build`, `validate` and `release` take `output_format` from the `Manifest` that `load_manifest` returns. `Manifest(sources)`, `sources.copy()` and a slice keep the setting; any other list, such as a comprehension or `list(sources)`, gets CSV. Pass `only=` to `build` or `validate` instead of filtering, or pass `output_format=`.
 
 ### Package name
 
