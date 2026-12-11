@@ -405,7 +405,7 @@ def build_sources(
     # Before any output is written: a broken pyproject.toml must not cost a whole build.
     name = name or _package_name()
     chosen = runnable(sources, only)
-    for source in implemented(chosen):
+    for source in chosen:
         _check_table_fields(source)
     selected = {s["id"] for s in chosen}
     earlier = {} if only is None else _listed(processed / DATAPACKAGE)
