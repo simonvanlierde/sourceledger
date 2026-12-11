@@ -22,6 +22,7 @@ a breaking change comes only in a minor version (see Stability in the README).
 - An Excel sheet that declares more columns than it fills no longer pads every row to the declared width.
 - `build --only` refuses a damaged `datapackage.json` instead of replacing it with a package that lists only the rebuilt sources.
 - `build` removes the temp files a killed build left in `data/processed/`.
+- The README's links and diagram now work on PyPI. They point to the documentation site and the GitHub repository instead of paths in the repository.
 
 ## [0.9.0] - 2026-12-02
 

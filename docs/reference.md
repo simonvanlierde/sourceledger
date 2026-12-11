@@ -377,7 +377,7 @@ new or empty. The folder holds:
 - `datapackage.json`: the one `build` wrote, with shipped resources under `data/`.
   When the Python API supplies excluded cache files, `excluded_inputs` lists their source IDs,
   byte counts and SHA-256 checksums. `verify` checks the folder against the descriptor.
-- `ro-crate-metadata.json` ([RO-Crate 1.3](https://w3id.org/ro/crate/1.3)) and
+- `ro-crate-metadata.json` ([RO-Crate 1.3](https://www.researchobject.org/ro-crate/specification/1.3/)) and
   `croissant.json` ([Croissant 1.1](https://docs.mlcommons.org/croissant/)), only when
   `release_formats` asks for them; otherwise each is reported as skipped. The RO-Crate lists
   each shipped file with its SHA-256, and every source with its URL, licence, terms and

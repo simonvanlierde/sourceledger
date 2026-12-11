@@ -43,8 +43,7 @@ jobs:
       # The tools the README's "You need" sentence names, and nothing more.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # The weekly run saves the cache; a pull request only reads it.
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          enable-cache: false
           version: "0.13.10"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
