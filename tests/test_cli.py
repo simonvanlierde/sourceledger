@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -141,6 +142,34 @@ def test_an_unknown_only_id_is_a_usage_error(capsys: pytest.CaptureFixture[str])
     assert json.loads(capsys.readouterr().out)["errors"] == [
         {"message": "ids ['zz'] are not in sources.toml", "help": "run `sourceledger status` to list the source ids"}
     ]
+    assert not Path("data").exists()
+
+
+_LATER = '[[source]]\nid = "later"\nstatus = "unimplemented"\n'
+_UNIMPLEMENTED = "ids ['later'] in sources.toml are unimplemented; set status = \"implemented\" to fetch or build them"
+
+
+@pytest.mark.parametrize("argv", [["fetch"], ["fetch", "--dry-run"], ["build"], ["build", "--dry-run"]])
+@pytest.mark.usefixtures("project")
+def test_only_an_unimplemented_source_is_a_usage_error(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Asked for one source by name, the stage must not succeed having done nothing."""
+    manifest = Path("sources.toml")
+    manifest.write_text(manifest.read_text(encoding="utf-8") + _LATER, encoding="utf-8")
+    assert main([*argv, "--only", "later"]) == 2
+    assert capsys.readouterr().err == (
+        f"error: {_UNIMPLEMENTED}\nhelp: run `sourceledger status` to list the source ids\n"
+    )
+    assert not Path("data").exists()
+
+
+@pytest.mark.parametrize("stage", [fetcher_mod.fetch_sources, builder_mod.build_sources])
+def test_the_library_refuses_only_an_unimplemented_source(
+    stage: Callable[..., object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("sources.toml").write_text(_LATER, encoding="utf-8")
+    with pytest.raises(ValueError, match=re.escape(_UNIMPLEMENTED)):
+        stage(manifest_mod.load_manifest(), only=["later"])
     assert not Path("data").exists()
 
 

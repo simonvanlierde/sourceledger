@@ -41,7 +41,6 @@ from sourceledger.ledger import (
 from sourceledger.manifest import (
     MANIFEST,
     Source,
-    implemented,
     init,
     load_manifest,
     load_output_format,
@@ -49,6 +48,7 @@ from sourceledger.manifest import (
     load_release_formats,
     output_name,
     printable,
+    runnable,
     select,
 )
 from sourceledger.releaser import CODEMETA, ReleaseError, check_release, release
@@ -530,6 +530,14 @@ def _sources(run: _Run, ids: list[str] | None = None) -> list[Source]:
     return sources
 
 
+def _runnable_only(run: _Run, sources: list[Source]) -> list[Source]:
+    """The implemented sources fetch or build runs; a usage error when --only names an unimplemented one."""
+    try:
+        return runnable(sources, run.args.only)
+    except ValueError as error:
+        raise _UsageError(str(error)) from error
+
+
 def _new(record: FetchRecord, before: dict[str, dict[str, Any]]) -> bool:
     """Whether the record's bytes differ from the last ones `before` logged for its source."""
     return before.get(record.source_id, {}).get("sha256") != record.sha256
@@ -601,8 +609,8 @@ def _init_stage(run: _Run) -> list[str]:
 
 def _fetch_stage(run: _Run) -> list[str]:
     sources = _sources(run)
+    todo = _runnable_only(run, sources)
     if run.args.dry_run:
-        todo = implemented(select(sources, run.args.only))
         run.result["dry_run"] = True
         run.result["would_fetch"] = [{"source_id": s["id"], "url": s["url"]} for s in todo]
         for source in todo:
@@ -657,12 +665,13 @@ def _record_stage(run: _Run) -> list[str]:
 
 def _build_stage(run: _Run) -> list[str]:
     sources = _sources(run)
+    todo = _runnable_only(run, sources)
     output_format = load_output_format(run.args.manifest)
     package = (PROCESSED / DATAPACKAGE).as_posix()
     if run.args.dry_run:
         check_build_revision(run.build_revision)
         would = []
-        for source in implemented(select(sources, run.args.only)):
+        for source in todo:
             current_record(source, RAW)  # the same refusal build gives for a missing or changed raw file
             would.append((PROCESSED / output_name(source, output_format)).as_posix())
         would.append(package)

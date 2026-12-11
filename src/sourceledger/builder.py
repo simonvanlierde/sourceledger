@@ -44,7 +44,7 @@ from sourceledger.manifest import (
     implemented,
     output_name,
     raw_name,
-    select,
+    runnable,
 )
 
 if TYPE_CHECKING:
@@ -404,7 +404,7 @@ def build_sources(
     check_build_revision(build_revision)
     # Before any output is written: a broken pyproject.toml must not cost a whole build.
     name = name or _package_name()
-    chosen = select(sources, only)
+    chosen = runnable(sources, only)
     for source in implemented(chosen):
         _check_table_fields(source)
     selected = {s["id"] for s in chosen}

@@ -364,6 +364,19 @@ def select(sources: list[Source], only: Collection[str] | None) -> list[Source]:
     return [s for s in sources if s["id"] in only]
 
 
+def runnable(sources: list[Source], only: Collection[str] | None) -> list[Source]:
+    """The implemented sources of `select(sources, only)`, for fetch and build.
+
+    Raises ValueError when `only` names an unimplemented source, which would otherwise be skipped
+    without a word.
+    """
+    chosen = select(sources, only)
+    if only is not None and (idle := [s["id"] for s in chosen if s.get("status") != IMPLEMENTED]):
+        msg = f'ids {idle} in sources.toml are unimplemented; set status = "implemented" to fetch or build them'
+        raise ValueError(msg)
+    return implemented(chosen)
+
+
 def _check_format(source: Source) -> None:
     if (fmt := source.get("format")) is not None and fmt not in (*_FORMATS, FILE_FORMAT):
         msg = f"{source['id']}: format in sources.toml must be one of {sorted([*_FORMATS, FILE_FORMAT])}, not {fmt!r}"
