@@ -1308,6 +1308,21 @@ def test_release_writes_a_publisher_given_as_text_as_an_organization(project: Pa
     ]
 
 
+@pytest.mark.parametrize(
+    ("publisher", "expected"),
+    [
+        ("Duck Society", {"@type": "Organization", "name": "Duck Society"}),
+        ({"name": "C"}, {"@type": "Organization", "name": "C"}),
+        ({"@type": "Person", "name": "Ada"}, {"@type": "Person", "name": "Ada"}),
+        (None, None),
+        (["A"], ["A"]),
+    ],
+)
+def test_only_a_text_or_object_publisher_becomes_an_organization(publisher: object, expected: object) -> None:
+    """Only text and objects become an Organization; anything else is left for the validators to name."""
+    assert releaser._organization(publisher) == expected  # noqa: SLF001
+
+
 @pytest.mark.usefixtures("stand_ins")
 def test_codemeta_3_id_and_type_aliases_become_json_ld_keywords(project: Path) -> None:
     """CodeMeta 3's context makes `id` and `type` aliases of `@id` and `@type`; RO-Crate's context has no such terms."""
