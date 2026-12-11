@@ -41,12 +41,10 @@ from sourceledger.ledger import (
 )
 from sourceledger.manifest import (
     MANIFEST,
+    Manifest,
     Source,
     init,
     load_manifest,
-    load_output_format,
-    load_package_name,
-    load_release_formats,
     output_name,
     printable,
     runnable,
@@ -63,7 +61,6 @@ from sourceledger.report import (
     one_line,
     report,
     status,
-    status_records,
     validate,
     verify,
 )
@@ -584,7 +581,7 @@ def _help(error: Exception, run: _Run) -> str | None:
     return None
 
 
-def _sources(run: _Run, ids: list[str] | None = None) -> list[Source]:
+def _sources(run: _Run, ids: list[str] | None = None) -> Manifest:
     """The manifest's sources; a usage error for an id in `ids` (or --only) it does not have."""
     sources = load_manifest(run.args.manifest)
     try:
@@ -730,7 +727,7 @@ def _record_stage(run: _Run) -> list[str]:
 def _build_stage(run: _Run) -> list[str]:
     sources = _sources(run)
     todo = _runnable_only(run, sources)
-    output_format = load_output_format(run.args.manifest)
+    output_format = sources.output_format
     package = (PROCESSED / DATAPACKAGE).as_posix()
     if run.args.dry_run:
         check_build_revision(run.build_revision)
@@ -744,14 +741,13 @@ def _build_stage(run: _Run) -> list[str]:
         for path in would:
             run.say(f"would write {path}")
         return []
-    name = load_package_name(run.args.manifest)
     outputs = []
     for out, count in build_sources(
         sources,
         parse=run.parse,
         only=run.args.only,
         output_format=output_format,
-        name=name,
+        name=sources.name,
         build_revision=run.build_revision,
     ):
         outputs.append({"path": out.as_posix(), "rows": count})
@@ -764,19 +760,31 @@ def _build_stage(run: _Run) -> list[str]:
 
 
 def _validate_stage(run: _Run) -> list[str]:
-    sources = _sources(run)
-    output_format = load_output_format(run.args.manifest)
-    name = load_package_name(run.args.manifest)
-    return _report_problems(run, validate(sources, only=run.args.only, output_format=output_format, name=name))
+    return _report_problems(run, validate(_sources(run), only=run.args.only))
 
 
 def _status_stage(run: _Run) -> list[str]:
-    sources = load_manifest(run.args.manifest)
+    records = status(load_manifest(run.args.manifest))
     if run.args.json:
-        run.result["sources"] = status_records(sources)
-    else:
-        for line in status(sources):
-            run.say(line)
+        run.result["sources"] = records
+        return []
+    width = max(len(r["source_id"]) for r in records)  # load_manifest refuses a manifest with no source
+    for r in records:
+        fetched = "never" if r["retrieved_at"] is None else r["retrieved_at"] or f"recorded {r['recorded_at']}"
+        redistribute = {True: "yes", False: "no"}.get(r["redistribute"], "?")
+        run.say(
+            "  ".join(
+                [
+                    f"{r['source_id']:<{width}}",
+                    f"{r['status']!s:<13}",
+                    r["vintage"],
+                    fetched,
+                    (r["sha256"] or "-")[:12],
+                    r["license"] or "-",
+                    f"redistribute={redistribute}",
+                ]
+            )
+        )
     return []
 
 
@@ -825,10 +833,7 @@ def _release_stage(run: _Run) -> list[str]:
         result = release(
             sources,
             run.args.path,
-            formats=load_release_formats(run.args.manifest),
-            output_format=load_output_format(run.args.manifest),
             codemeta=run.args.codemeta or CODEMETA,
-            name=load_package_name(run.args.manifest),
             dry_run=run.args.dry_run,
         )
     except ReleaseError as error:  # refused input or findings: the stage's result, as for --check

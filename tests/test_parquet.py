@@ -99,21 +99,45 @@ def test_unknown_output_format_fails(value: str) -> None:
 
 @pytest.mark.usefixtures("project")
 def test_the_library_reads_the_projects_output_format() -> None:
-    """The publish-when-valid recipe builds and validates in the project's format, not CSV."""
+    """Build and validate use the manifest's format; a caller's own format still wins, and a plain list is CSV."""
     assert main(["fetch"]) == 0
-    sources, output_format = sourceledger.load_manifest(), sourceledger.load_output_format()
-    assert output_format == "parquet"
-    assert all(p.suffix in {".parquet", ".json"} for p in sourceledger.build(sources, output_format=output_format))
-    assert sourceledger.validate(sources, output_format=output_format) == []
-    problems = sourceledger.validate(sources)
-    assert problems
-    assert all("output_format is 'csv'; build again" in p for p in problems if ".parquet:" in p)
-    assert not any("delete it" in p for p in problems)
-    sourceledger.build(sources)
-    problems = sourceledger.validate(sources, output_format=output_format)
-    assert problems
-    assert all("output_format is 'parquet'; build again" in p for p in problems if ".csv:" in p)
-    assert any(".csv:" in p for p in problems)
+    sources = sourceledger.load_manifest()
+    assert sources.output_format == "parquet"
+    assert all(p.suffix in {".parquet", ".json"} for p in sourceledger.build(sources))
+    assert sourceledger.validate(sources) == []
+    for problems in (sourceledger.validate(sources, output_format="csv"), sourceledger.validate(list(sources))):
+        assert problems
+        assert all("output_format is 'csv'; build again" in p for p in problems if ".parquet:" in p)
+        assert not any("delete it" in p for p in problems)
+    assert [p.name for p in sourceledger.build(list(sources))] == ["example.csv"]
+
+
+@pytest.mark.usefixtures("project")
+def test_the_library_and_the_cli_use_the_same_project_settings(capsys: pytest.CaptureFixture[str]) -> None:
+    """A manifest that sets all three settings: build, validate and release agree with the CLI."""
+    manifest = Path("sources.toml")
+    head = 'name = "co2-annual"\nrelease_formats = ["ro-crate"]\n'
+    manifest.write_text(head + manifest.read_text(encoding="utf-8"), encoding="utf-8")
+    # ro-crate needs fields this codemeta.json lacks: a release that honours release_formats is refused.
+    Path("codemeta.json").write_text(json.dumps({"name": "co2", "url": "https://example.org/co2"}), encoding="utf-8")
+    assert main(["fetch"]) == 0
+    sources = sourceledger.load_manifest()
+    assert (sources.name, sources.output_format, sources.release_formats) == ("co2-annual", "parquet", ("ro-crate",))
+    assert [p.name for p in sourceledger.build(sources)] == ["example.parquet"]
+    package = Path("data/processed/datapackage.json")
+    library = package.read_bytes(), Path("data/processed/example.parquet").read_bytes()
+    assert json.loads(library[0])["name"] == "co2-annual"
+    assert sourceledger.validate(sources) == []
+    assert main(["build"]) == main(["validate"]) == 0
+    assert (package.read_bytes(), Path("data/processed/example.parquet").read_bytes()) == library
+    with pytest.raises(sourceledger.ReleaseError) as refused:
+        sourceledger.release(sources, Path("out"), dry_run=True)
+    assert "codemeta.json has no datePublished, which ro-crate needs" in refused.value.problems
+    capsys.readouterr()
+    assert main(["release", "out", "--dry-run", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["problems"] == refused.value.problems
+    # The caller's own arguments still win over the manifest's.
+    assert sourceledger.release(sources, Path("out"), formats=(), dry_run=True)["formats"]["ro-crate"] == "skipped"
 
 
 @pytest.mark.usefixtures("project")

@@ -250,11 +250,7 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path, default=Path("sources.toml"))
     manifest = parser.parse_args().manifest
     try:
-        problems = sourceledger.validate(
-            sourceledger.load_manifest(manifest),
-            output_format=sourceledger.load_output_format(manifest),
-            name=sourceledger.load_package_name(manifest),
-        )
+        problems = sourceledger.validate(sourceledger.load_manifest(manifest))
     except (OSError, ValueError) as error:
         parser.exit(3, f"error: {error}\n")
     for problem in problems:
@@ -281,13 +277,11 @@ from pathlib import Path
 import sourceledger
 
 sources = sourceledger.load_manifest()
-output_format = sourceledger.load_output_format()
-name = sourceledger.load_package_name()
 published, staged = Path("data/published"), Path("data/staged")
 shutil.rmtree(staged, ignore_errors=True)
 shutil.rmtree("data/previous", ignore_errors=True)  # left by a run that stopped between the renames
-sourceledger.build(sources, processed=staged, output_format=output_format, name=name)
-if problems := sourceledger.validate(sources, processed=staged, output_format=output_format, name=name):
+sourceledger.build(sources, processed=staged)
+if problems := sourceledger.validate(sources, processed=staged):
     raise SystemExit("\n".join(problems))
 if published.exists():
     published.rename("data/previous")

@@ -10,11 +10,33 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Upgrade notes
 
+- **Breaking:** `load_manifest()` now returns a `Manifest`: the list of sources as before, with the project settings `name`, `output_format` and `release_formats` as attributes. `build`, `validate` and `release` use them when you leave the matching argument out, so they now agree with the commands. A plain list of sources, such as a filtered copy, still gets CSV, no package name and no optional release formats: pass `only=` to the stage instead of filtering. To keep the old behaviour, pass `list(sources)`.
+- **Breaking:** `load_output_format`, `load_package_name` and `load_release_formats` are gone. Read the setting from the `Manifest`, or leave the argument out; see the code below. `release_formats` is a tuple, where `load_release_formats` returned a list.
+- **Breaking:** `status()` returns one record per source, the objects `status --json` prints under `sources`, instead of lines of text. Format them yourself; see the code below.
 - `sourceledger.load_manifest` and every stage now refuse a `sources.toml` with no `[[source]]`. If you start from `init`, uncomment its example source or add your own first.
 - `fetch --only ID` and `build --only ID` now exit 2 when `ID` is an unimplemented source, instead of doing nothing and exiting 0. In Python, `fetch` and `build` raise `ValueError`. Drop the id from `--only`, or set `status = "implemented"`.
 - A source key close to an optional key sourceledger reads, such as `sha265` or `max_byte`, is now refused with the key it is close to. Keys close to `id`, `url`, `status`, `name` or `reason`, such as `uid` or `urls`, are still kept. If your own reader uses a refused key, rename it.
 - `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
 - If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
+
+Before and after, for the removed functions and `status()`:
+
+```python
+# before
+sources = sourceledger.load_manifest()
+sourceledger.build(sources, output_format=sourceledger.load_output_format(), name=sourceledger.load_package_name())
+sourceledger.release(sources, out, formats=sourceledger.load_release_formats())
+for line in sourceledger.status(sources):
+    print(line)
+
+# after
+sources = sourceledger.load_manifest()
+sourceledger.build(sources)
+sourceledger.release(sources, out)
+print(sources.output_format, sources.name, sources.release_formats)
+for row in sourceledger.status(sources):
+    print(row["source_id"], row["status"], row["retrieved_at"] or "never", row["sha256"])
+```
 
 ### Added
 

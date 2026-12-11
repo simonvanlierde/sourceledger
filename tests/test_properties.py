@@ -245,7 +245,7 @@ def test_status_metadata_is_json_serializable(
     status: object, vintage: object, licence: str, *, redistribute: bool
 ) -> None:
     with tempfile.TemporaryDirectory() as folder:
-        rows = report_mod.status_records(
+        rows = report_mod.status(
             [
                 {
                     "id": "example",

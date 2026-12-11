@@ -174,16 +174,6 @@ def test_release_formats_lists_known_formats_once(tmp_path: Path, value: str) ->
     message = r"^release_formats in sources.toml must list each of \['ro-crate', 'croissant'\] at most once$"
     with pytest.raises(ValueError, match=message):
         manifest_mod.load_manifest(path)
-    with pytest.raises(ValueError, match=message):
-        manifest_mod.load_release_formats(path)
-
-
-def test_release_formats_is_empty_unless_set(tmp_path: Path) -> None:
-    path = tmp_path / "sources.toml"
-    path.write_text("", encoding="utf-8")
-    assert manifest_mod.load_release_formats(path) == []
-    path.write_text('release_formats = ["croissant", "ro-crate"]\n', encoding="utf-8")
-    assert manifest_mod.load_release_formats(path) == ["croissant", "ro-crate"]
 
 
 @pytest.mark.parametrize("value", ['"CO2"', '"co2 annual"', '""', "1", '["co2"]'])
@@ -193,16 +183,25 @@ def test_name_must_be_a_data_package_name(tmp_path: Path, value: str) -> None:
     message = r"^name in sources.toml must be lower case letters, digits, '.', '_' or '-'"
     with pytest.raises(ValueError, match=message):
         manifest_mod.load_manifest(path)
-    with pytest.raises(ValueError, match=message):
-        manifest_mod.load_package_name(path)
 
 
-def test_name_is_none_unless_set(tmp_path: Path) -> None:
+def test_the_manifest_carries_the_project_settings(tmp_path: Path) -> None:
     path = tmp_path / "sources.toml"
-    path.write_text("", encoding="utf-8")
-    assert manifest_mod.load_package_name(path) is None
-    path.write_text('name = "co2.annual_v2-x"\n', encoding="utf-8")
-    assert manifest_mod.load_package_name(path) == "co2.annual_v2-x"
+    source = '[[source]]\nid = "a"\n'
+    path.write_text(source, encoding="utf-8")
+    manifest = manifest_mod.load_manifest(path)
+    assert (manifest.name, manifest.output_format, manifest.release_formats) == (None, "csv", ())
+    assert manifest == [{"id": "a"}]
+    built = manifest_mod.Manifest([{"id": "a"}])
+    assert (built.name, built.output_format, built.release_formats) == (None, "csv", ())
+    head = 'name = "co2.annual_v2-x"\noutput_format = "parquet"\nrelease_formats = ["croissant", "ro-crate"]\n'
+    path.write_text(head + source, encoding="utf-8")
+    manifest = manifest_mod.load_manifest(path)
+    assert (manifest.name, manifest.output_format, manifest.release_formats) == (
+        "co2.annual_v2-x",
+        "parquet",
+        ("croissant", "ro-crate"),
+    )
 
 
 def test_an_unknown_top_level_key_with_no_close_match_gets_no_hint(

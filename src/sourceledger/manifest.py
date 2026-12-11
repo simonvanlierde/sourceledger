@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Collection, Iterable, Iterator
 
 
 MANIFEST = Path("sources.toml")
@@ -107,6 +107,34 @@ _RESERVED_HEADERS = frozenset({"user-agent", "accept-encoding", "if-none-match",
 type Source = dict[str, Any]
 
 
+class Manifest(list[Source]):
+    """The `[[source]]` tables of sources.toml, with the project settings above them.
+
+    `build`, `validate` and `release` use these settings for an argument the caller leaves out.
+    A filtered copy is a plain list, without the settings: pass `only=` to a stage instead.
+    """
+
+    def __init__(
+        self,
+        sources: Iterable[Source],
+        *,
+        name: str | None = None,
+        output_format: str = "csv",
+        release_formats: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(sources)
+        self.name = name
+        self.output_format = output_format
+        self.release_formats = release_formats
+
+
+def setting[T](sources: list[Source], key: str, given: T | None, default: T) -> T:
+    """`given`, else the setting `key` when `sources` is a Manifest, else `default`."""
+    if given is not None:
+        return given
+    return getattr(sources, key) if isinstance(sources, Manifest) else default
+
+
 # The formats `build._PARSERS` reads; a test keeps the two in step.
 _FORMATS = ("csv", "json", "xlsx")
 _MANIFEST_KEYS = frozenset({"name", "output_format", "release_formats", "source"})
@@ -145,8 +173,8 @@ _PACKAGE_NAME = re.compile(r"[a-z0-9._-]+")
 RELEASE_FORMATS = ("ro-crate", "croissant")
 
 
-def load_manifest(path: Path = MANIFEST) -> list[Source]:
-    """The `[[source]]` tables of sources.toml, after checking ids, URLs, caps, timeouts and pins."""
+def load_manifest(path: Path = MANIFEST) -> Manifest:
+    """sources.toml's `[[source]]` tables and project settings, after checking ids, URLs, caps, timeouts and pins."""
     with path.open("rb") as fh:
         manifest = tomllib.load(fh)
     # A typo such as [[sources]] must not read as an empty manifest: build would then write
@@ -196,7 +224,12 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
         _check_format(source)
         _check_table_fields(source)
         _check_headers(source)
-    return sources
+    return Manifest(
+        sources,
+        name=manifest.get("name"),
+        output_format=manifest.get("output_format", "csv"),
+        release_formats=tuple(manifest.get("release_formats", [])),
+    )
 
 
 def _check_ids(ids: list[str]) -> None:
@@ -298,27 +331,11 @@ def _check_output_format(output_format: str) -> None:
         raise ValueError(msg)
 
 
-def load_output_format(path: Path = MANIFEST) -> str:
-    """The project's `output_format` from sources.toml, "csv" when unset: pass it to `build` and `validate`."""
-    with path.open("rb") as fh:
-        output_format = tomllib.load(fh).get("output_format", "csv")
-    _check_output_format(output_format)
-    return output_format
-
-
 def _check_name(name: object) -> None:
     """Refuse a package `name` Data Package readers would not accept; None is unset."""
     if name is not None and not (isinstance(name, str) and _PACKAGE_NAME.fullmatch(name)):
         msg = f"name in sources.toml must be lower case letters, digits, '.', '_' or '-', as 'co2-annual', not {name!r}"
         raise ValueError(msg)
-
-
-def load_package_name(path: Path = MANIFEST) -> str | None:
-    """The project's `name` from sources.toml, None when unset: pass it to `build`, which then picks one."""
-    with path.open("rb") as fh:
-        name = tomllib.load(fh).get("name")
-    _check_name(name)
-    return name
 
 
 def _check_release_formats(formats: object) -> None:
@@ -328,14 +345,6 @@ def _check_release_formats(formats: object) -> None:
     ):
         msg = f"release_formats in sources.toml must list each of {list(RELEASE_FORMATS)} at most once"
         raise ValueError(msg)
-
-
-def load_release_formats(path: Path = MANIFEST) -> list[str]:
-    """The project's `release_formats` from sources.toml, empty when unset: pass it to `release`."""
-    with path.open("rb") as fh:
-        formats = tomllib.load(fh).get("release_formats", [])
-    _check_release_formats(formats)
-    return formats
 
 
 def init(path: Path = MANIFEST) -> None:

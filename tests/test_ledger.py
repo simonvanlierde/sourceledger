@@ -448,7 +448,7 @@ def test_the_last_log_line_and_the_sidecar_agree_on_how_the_bytes_came_in(upstre
     ledger.record(_source(), upstream, parameters={"country": "BE"})
     assert [line.get("parameters") for line in _lines()] == [None, None, {"country": "NL"}, {"country": "BE"}]
     assert json.loads(sidecar.read_text(encoding="utf-8"))["parameters"] == {"country": "BE"}
-    assert "recorded" in report_mod.status(manifest_mod.load_manifest())[0]
+    assert report_mod.status(manifest_mod.load_manifest())[0]["recorded_at"]
 
 
 def test_record_keeps_another_url_as_the_final_url_without_its_validators(

@@ -125,7 +125,7 @@ its raw file: a two-column table of 200,000 rows came out 14 times larger. Parqu
 once per column chunk; the same table was smaller than its raw file. Use Parquet for large tables.
 `data/processed/` holds only build outputs and `datapackage.json`: `validate` reports any other file there, so keep a project's own files elsewhere, as `data/extra/`.
 When switching formats, move old outputs out of `data/processed/` before rebuilding; `validate` reports them as unclaimed files.
-Library callers pass `output_format="parquet"` to both `build` and `validate`; `load_manifest` returns only source tables.
+In Python, `build`, `validate` and `release` take `output_format` from the `Manifest` that `load_manifest` returns. A plain list of sources, such as a filtered copy, gets CSV: pass `only=` instead of filtering, or pass `output_format=`.
 
 ### Package name
 
@@ -140,8 +140,8 @@ lower case letters, digits, `.`, `_` and `-`, and `validate` and `release` check
 `datapackage.json` has it. Without it, `build` uses the `[project]`
 name in `./pyproject.toml`, or else the current folder's name, made lower case. The folder
 differs between clones, worktrees and CI, so set `name` or keep a `pyproject.toml` when the
-file must be the same everywhere. Library callers pass `name=` to `build`, `validate` and `release`; `load_package_name` reads it.
-Without `name=`, `validate` and `release` skip the name check, as the fallbacks differ between checkouts.
+file must be the same everywhere. In Python, `build`, `validate` and `release` take `name` from the `Manifest`, or from `name=`.
+Without a name, `validate` and `release` skip the name check, as the fallbacks differ between checkouts.
 The check runs under `validate --only` too.
 
 ### Release formats
@@ -153,6 +153,7 @@ release_formats = ["ro-crate", "croissant"]
 ```
 
 Without it, `release` writes neither; see [release a dataset](#release-a-dataset).
+In Python, `release` takes the formats from the `Manifest`, or from `formats=`.
 
 ## Build revision
 
@@ -220,6 +221,7 @@ the other resources and their revisions. Dataset releases preserve this field.
 - `status` prints one line per source: its id, status and vintage, when its last logged
   version was fetched (or `never`), the start of its SHA-256, its licence, and whether
   the raw file may be republished. It reads the manifest and the log, never the network.
+  The library function is `status()`, which returns the same records as `--json`.
 
 - `attribution` prints a Markdown table of the implemented sources, in manifest order:
   name, terms in the publisher's words, licence, terms URL, and whether the raw file may be
@@ -472,13 +474,9 @@ for source_id, path in cache_files.items():
 
 processed = Path("data/release-build")
 built_ids = [s["id"] for s in sources if s["status"] == "implemented" and s["id"] not in cache_files]
-name = sourceledger.load_package_name()
-output_format = sourceledger.load_output_format()
-sourceledger.build(sources, only=built_ids, processed=processed, name=name, output_format=output_format)
+sourceledger.build(sources, only=built_ids, processed=processed)
 release_dir = Path("release-v1")
-sourceledger.release(
-    sources, release_dir, processed=processed, name=name, output_format=output_format, external_inputs=cache_files
-)
+sourceledger.release(sources, release_dir, processed=processed, external_inputs=cache_files)
 problems = sourceledger.verify(release_dir, external_inputs=cache_files)
 if problems:
     raise ValueError("\n".join(problems))

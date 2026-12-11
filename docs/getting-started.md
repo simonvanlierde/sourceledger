@@ -207,6 +207,8 @@ for row in sourceledger.read_output(Path("data/processed/co2.csv")):
     print(row["year"], row["co2_ppm"], row["raw_sha256"][:12])
 ```
 
+`load_manifest` also reads the settings above the first `[[source]]`, such as `output_format`,
+and `build`, `validate` and `release` use them as the commands do.
 It prints `[]`, then one line per row. In this tutorial folder, the first line is
 `2022 417.06 b5e4e235da30` (in a fresh folder right after `setup.py`, the hash starts `943000a3ec89`).
 Each row carries `source_id`, `source_url`, `retrieved_at`, `vintage` and `raw_sha256`

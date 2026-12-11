@@ -1110,9 +1110,8 @@ def test_status_uses_a_custom_log_and_marks_invalid_reuse_terms(capsys: pytest.C
     record = json.loads(LOG.read_text(encoding="utf-8"))
     other = Path("other.jsonl")
     LOG.rename(other)
-    lines = report_mod.status(load_manifest(), log=other)
-    assert record["sha256"][:12] in lines[0]
-    assert record["retrieved_at"] in lines[0]
+    row = report_mod.status(load_manifest(), log=other)[0]
+    assert (row["sha256"], row["retrieved_at"]) == (record["sha256"], record["retrieved_at"])
     manifest = Path("sources.toml")
     manifest.write_text(
         manifest.read_text(encoding="utf-8").replace("redistribute = true", 'redistribute = "unknown"'),
@@ -1120,6 +1119,18 @@ def test_status_uses_a_custom_log_and_marks_invalid_reuse_terms(capsys: pytest.C
     )
     assert main(["status", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["sources"][0]["redistribute"] is None
+
+
+@pytest.mark.usefixtures("upstream")
+@pytest.mark.parametrize(("value", "shown"), [("true", "yes"), ("false", "no"), ('"unknown"', "?")])
+def test_status_text_shows_whether_the_raw_file_may_be_republished(
+    capsys: pytest.CaptureFixture[str], value: str, shown: str
+) -> None:
+    manifest = Path("sources.toml")
+    text = manifest.read_text(encoding="utf-8").replace("redistribute = true", f"redistribute = {value}", 1)
+    manifest.write_text(text, encoding="utf-8")
+    assert main(["status"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].endswith(f"  redistribute={shown}")
 
 
 @pytest.mark.parametrize("count", [1, 10])

@@ -46,6 +46,7 @@ from sourceledger.manifest import (
     printable,
     raw_name,
     select,
+    setting,
 )
 
 if TYPE_CHECKING:
@@ -71,7 +72,7 @@ def validate(
     raw: Path = RAW,
     processed: Path = PROCESSED,
     only: Collection[str] | None = None,
-    output_format: str = "csv",
+    output_format: str | None = None,
     name: str | None = None,
 ) -> list[str]:
     """Check the published output against the manifest and the fetch records, and return one string per problem.
@@ -79,10 +80,13 @@ def validate(
     `only` restricts the checks to those source ids, and skips the two that concern the whole
     output: files no source owns, and the package's list of sources. Raises ValueError for an
     id the manifest does not have.
-    `output_format` must match the build: CSV by default, or Parquet (needs the parquet extra).
-    `name`, the package name sources.toml sets, must be the one datapackage.json has; None skips
-    that check, since the fallback names differ between checkouts.
+    `output_format` must match the build: CSV or Parquet (needs the parquet extra). `name`, the
+    package name sources.toml sets, must be the one datapackage.json has. Left out, both are the
+    Manifest's settings; for a plain list of sources, CSV and no name check, since the fallback
+    names differ between checkouts.
     """
+    output_format = setting(sources, "output_format", output_format, "csv")
+    name = setting(sources, "name", name, None)
     _check_output_format(output_format)
     selected = select(sources, only)
     problems = []
@@ -243,32 +247,15 @@ def _yes_no(value: object) -> str:
     return "yes" if value else "no"
 
 
-def status(sources: list[Source], *, log: Path = FETCH_LOG) -> list[str]:
-    """One line per source, from the manifest and the fetch log only: no network, no raw files.
+def status(sources: list[Source], *, log: Path = FETCH_LOG) -> list[dict[str, Any]]:
+    """One record per source, from the manifest and the fetch log only: no network, no raw files.
 
-    Each line gives the id, the status, the vintage, when the version last logged was fetched
-    (or `never`; `recorded <time>` for a file `record()` took in with no download time), the
-    start of its SHA-256, the licence, and whether the raw file may be republished.
+    Each record has `source_id`, `status`, `vintage`, `retrieved_at` and `recorded_at` of the
+    version last logged (`retrieved_at` is "" for a file `record()` took in with no download
+    time), its `sha256`, `license` and `redistribute`; None where the manifest or the log has
+    no value, except `vintage`, which is then "not stated". `sourceledger status --json` prints
+    the same records.
     """
-    width = max((len(s["id"]) for s in sources), default=0)
-    return [
-        "  ".join(
-            [
-                f"{r['source_id']:<{width}}",
-                f"{r['status']!s:<13}",
-                r["vintage"],
-                "never" if r["retrieved_at"] is None else r["retrieved_at"] or f"recorded {r['recorded_at']}",
-                (r["sha256"] or "-")[:12],
-                str(r["license"] or "-"),
-                f"redistribute={_yes_no(r['redistribute'])}",
-            ]
-        )
-        for r in status_records(sources, log=log)
-    ]
-
-
-def status_records(sources: list[Source], *, log: Path = FETCH_LOG) -> list[dict[str, Any]]:
-    """Manifest status and the last logged fetch, with nulls for missing information."""
     last = _last_records(log)
     return [
         {

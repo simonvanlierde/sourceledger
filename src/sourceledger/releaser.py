@@ -26,7 +26,16 @@ from sourceledger.ledger import (
     _record_path,
     current_record,
 )
-from sourceledger.manifest import FILE_FORMAT, RELEASE_FORMATS, Source, implemented, output_name, printable, raw_name
+from sourceledger.manifest import (
+    FILE_FORMAT,
+    RELEASE_FORMATS,
+    Source,
+    implemented,
+    output_name,
+    printable,
+    raw_name,
+    setting,
+)
 from sourceledger.report import SUMS, _files, _sums_problems, _terms_problems, validate
 
 if TYPE_CHECKING:
@@ -139,11 +148,11 @@ def release(  # noqa: PLR0913  # the same project paths and options as the prece
     sources: list[Source],
     out_dir: Path,
     *,
-    formats: Iterable[str] = (),
+    formats: Iterable[str] | None = None,
     raw: Path = RAW,
     processed: Path = PROCESSED,
     codemeta: Path = CODEMETA,
-    output_format: str = "csv",
+    output_format: str | None = None,
     name: str | None = None,
     dry_run: bool = False,
     external_inputs: Mapping[str, Path] | None = None,
@@ -161,7 +170,9 @@ def release(  # noqa: PLR0913  # the same project paths and options as the prece
     need no build output and the package contains their fingerprints, without local paths.
     Pass the same `log` as `record` so the release can also exclude earlier revisions.
     `dry_run` checks the input and returns what would be written, without writing. `name` is
-    passed to `validate`.
+    passed to `validate`. Left out, `formats`, `output_format` and `name` are the Manifest's
+    `release_formats`, `output_format` and `name`; for a plain list of sources, no optional
+    formats, CSV and no name.
 
     The result has `files` (paths in the folder), `excluded` (source ids), `formats` (each
     optional format "written" or "skipped") and `validators` (`file`, `name`, `version` of each
@@ -171,6 +182,9 @@ def release(  # noqa: PLR0913  # the same project paths and options as the prece
     needs is not installed, ValidatorCouldNotRun when a check stopped without reporting, and
     FileExistsError when `out_dir` exists and is not empty.
     """
+    formats = setting(sources, "release_formats", formats, ())
+    output_format = setting(sources, "output_format", output_format, "csv")
+    name = setting(sources, "name", name, None)
     # A str is an iterable of str too, and would be read one letter at a time.
     wanted = set(formats)
     if isinstance(formats, str) or not wanted <= set(RELEASE_FORMATS):
