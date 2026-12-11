@@ -3,7 +3,7 @@
 Build a dataset from published files and trace each row back to its download.
 
 [![python](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml/badge.svg)](https://github.com/simonvanlierde/sourceledger/actions/workflows/python.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/simonvanlierde/sourceledger/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23460694.svg)](https://doi.org/10.5281/zenodo.23460694)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simonvanlierde/sourceledger/badge)](https://scorecard.dev/viewer/?uri=github.com/simonvanlierde/sourceledger)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16545/badge)](https://www.bestpractices.dev/projects/16545)
@@ -13,9 +13,9 @@ If a publisher corrects a CO₂ figure at the same URL, fetch the file again.
 `sourceledger validate` tells you if your table still uses the old file.
 Each row carries a checksum that identifies the download it came from.
 
-![The 2023 row in the built table carries the same checksum as the downloaded CSV.](docs/assets/row-provenance.svg)
+![The 2023 row in the built table carries the same checksum as the downloaded CSV.](https://simonvanlierde.com/sourceledger/assets/row-provenance.svg)
 
-[Try the revision tutorial](docs/getting-started.md) with the fictional file shown here.
+[Try the revision tutorial](https://simonvanlierde.com/sourceledger/getting-started.html) with the fictional file shown here.
 
 ## Install
 
@@ -30,7 +30,7 @@ For a Python project, run `uv add sourceledger`.
 
 The default install reads CSV (plain or gzip) and JSON. Use
 `uv tool install 'sourceledger[xlsx]'` for Excel. Substitute `parquet` to write Parquet
-or `release` to check [RO-Crate and Croissant metadata](docs/reference.md#release-formats).
+or `release` to check [RO-Crate and Croissant metadata](https://simonvanlierde.com/sourceledger/reference.html#release-formats).
 The same extras work with `uv add` and `pip install`.
 
 ## Quick start
@@ -70,7 +70,7 @@ sourceledger release release-v1 &&
 sourceledger release --check release-v1
 ```
 
-Anyone with the folder can [check it offline](docs/secure-use.md#check-a-dataset-you-downloaded)
+Anyone with the folder can [check it offline](https://simonvanlierde.com/sourceledger/secure-use.html#check-a-dataset-you-downloaded)
 with `sourceledger verify release-v1`. Replace `release-v1` with the folder's name.
 
 ### What to commit
@@ -85,27 +85,27 @@ the same URL. To rebuild an old release, keep the exact source files, not just t
 
 [Full documentation](https://simonvanlierde.com/sourceledger/)
 
-- Use [Python](docs/getting-started.md#in-python), [keep your downloader](docs/recipes.md#record-a-file-another-tool-downloaded)
-  or [bring your own reader](docs/recipes.md#write-a-custom-reader).
-- [Match rows across versions](docs/recipes.md#compare-two-versions-by-row-key) or [compare releases](docs/reference.md#comparing-releases).
-- Look up [commands, manifest options and reports](docs/reference.md), or see [what SourceLedger checks](docs/assurance-case.md).
+- Use [Python](https://simonvanlierde.com/sourceledger/getting-started.html#in-python), [keep your downloader](https://simonvanlierde.com/sourceledger/recipes.html#record-a-file-another-tool-downloaded)
+  or [bring your own reader](https://simonvanlierde.com/sourceledger/recipes.html#write-a-custom-reader).
+- [Match rows across versions](https://simonvanlierde.com/sourceledger/recipes.html#compare-two-versions-by-row-key) or [compare releases](https://simonvanlierde.com/sourceledger/reference.html#comparing-releases).
+- Look up [commands, manifest options and reports](https://simonvanlierde.com/sourceledger/reference.html), or see [what SourceLedger checks](https://simonvanlierde.com/sourceledger/assurance-case.html).
 
 ## Project status
 
 ### Stability
 
-Until 1.0, breaking changes come only in minor versions. The [changelog](CHANGELOG.md)
+Until 1.0, breaking changes come only in minor versions. The [changelog](https://github.com/simonvanlierde/sourceledger/blob/main/CHANGELOG.md)
 lists them, with advance warning where practical. This covers `sourceledger.__all__`, manifest
 keys, fetch record and log formats, CLI commands, options, exit codes and JSON reports.
 
 Older fetch logs stay readable. Version 0.4.0 cannot read a record written by `record()` or a
 record with `parameters`. If you downgrade to 0.4.0, run `fetch` again.
 
-This README follows `main`, including [unreleased changes](CHANGELOG.md#unreleased).
+On GitHub, this README follows `main`, including [unreleased changes](https://github.com/simonvanlierde/sourceledger/blob/main/CHANGELOG.md#unreleased).
 
 ### Roadmap
 
-See the [roadmap](docs/roadmap.md) or [open an issue](https://github.com/simonvanlierde/sourceledger/issues).
+See the [roadmap](https://simonvanlierde.com/sourceledger/roadmap.html) or [open an issue](https://github.com/simonvanlierde/sourceledger/issues).
 
 ## Development
 
@@ -116,8 +116,8 @@ uv sync &&
 just check
 ```
 
-See [contributing](.github/CONTRIBUTING.md), [governance](GOVERNANCE.md) and [security](.github/SECURITY.md).
+See [contributing](https://github.com/simonvanlierde/sourceledger/blob/main/.github/CONTRIBUTING.md), [governance](https://github.com/simonvanlierde/sourceledger/blob/main/GOVERNANCE.md) and [security](https://github.com/simonvanlierde/sourceledger/blob/main/.github/SECURITY.md).
 
 ## Citation
 
-Cite SourceLedger using [CITATION.cff](CITATION.cff). [MIT license](LICENSE).
+Cite SourceLedger using [CITATION.cff](https://github.com/simonvanlierde/sourceledger/blob/main/CITATION.cff). [MIT license](https://github.com/simonvanlierde/sourceledger/blob/main/LICENSE).
