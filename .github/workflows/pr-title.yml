@@ -31,12 +31,12 @@ jobs:
           sparse-checkout: committed.toml
           sparse-checkout-cone-mode: false
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # This workflow runs on pull requests only, and a cache a pull request saves is
           # readable by that pull request alone. committed is one small wheel.
           enable-cache: false
-          version: "0.13.10"
+          version: "0.13.13"
 
       - name: check the title
         env:
