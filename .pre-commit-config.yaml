@@ -114,7 +114,7 @@ repos:
   # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
   # maintained fork of actionlint that adds release, cache and concurrency checks.
   - repo: https://github.com/jdx/jactionlint
-    rev: 1342457921f4894b882889c5beaa42ff39d417e4 # frozen: v2.7.0
+    rev: 78d575f30adb2ba976bff105df28d1c152f2b14e # frozen: v2.7.1
     hooks:
       - id: jactionlint
 
@@ -151,7 +151,7 @@ repos:
         # Upstream leaves repo-review unpinned.
         additional_dependencies: ["repo-review[cli]==1.3.0"]
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: bbae6c7d03f733058116f922c835a7fd500ce30a # frozen: v0.3.10
+    rev: 10e90d8bc9f1e08f45b243a79d7340e6d8df4020 # frozen: v0.3.11
     hooks:
       - id: rumdl
         args: [--fix]
@@ -160,7 +160,7 @@ repos:
   # fix, because its fixes changed place names, URLs, data and short flag bundles.
   # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
-    rev: 276087d9a4f06398b3e04825487805e2d7375888 # frozen: v1.52.2
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
         args: [--force-exclude]
