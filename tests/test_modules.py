@@ -10,7 +10,7 @@ from sourceledger import manifest
 
 SRC = Path(manifest.__file__).parent
 # A module imports only from a lower level. `fetch` and `build` do not import each other.
-LEVEL = {"manifest": 0, "ledger": 1, "fetcher": 2, "builder": 2, "report": 3, "releaser": 4, "cli": 5}
+LEVEL = {"comparison": 0, "manifest": 0, "ledger": 1, "fetcher": 2, "builder": 2, "report": 3, "releaser": 4, "cli": 5}
 NETWORK = {"socket", "ssl", "http", "urllib.request", "urllib.error", "urllib.response"}
 
 
@@ -35,7 +35,7 @@ def test_a_module_imports_only_from_a_lower_level(module: str) -> None:
                 assert LEVEL[sibling.split(".")[0]] < LEVEL[module], f"{module} imports {name}"
 
 
-@pytest.mark.parametrize("module", ["manifest", "ledger", "builder", "report", "releaser"])
+@pytest.mark.parametrize("module", ["comparison", "manifest", "ledger", "builder", "report", "releaser"])
 def test_only_fetch_and_the_cli_reach_the_network(module: str) -> None:
     for node in _imports(module):
         for name in _modules(node):
@@ -47,6 +47,14 @@ def test_the_cli_uses_only_public_names_of_the_package() -> None:
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("sourceledger."):
             private = [alias.name for alias in node.names if alias.name.startswith("_")]
             assert not private, f"cli imports {private} from {node.module}"
+
+
+def test_every_module_has_a_level_and_a_line_in_the_code_map() -> None:
+    code_map = (SRC.parents[1] / "docs" / "architecture.md").read_text(encoding="utf-8")
+    for path in SRC.glob("*.py"):
+        if path.stem != "__init__":
+            assert path.stem in LEVEL, f"{path.name} has no level"
+        assert f"`src/sourceledger/{path.name}`" in code_map, f"{path.name} is missing from docs/architecture.md"
 
 
 def test_no_module_is_named_after_a_public_name() -> None:
