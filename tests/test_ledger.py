@@ -1140,6 +1140,30 @@ def test_revisions_compare_each_request_of_a_source(
         "removed": "was 222222222222",
     }
     assert all(shown[s] in line for line, (s, *_) in zip(lines, expected, strict=True))
+    assert all(line.endswith(shown["removed"]) for line in lines if line.startswith("- removed"))
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "shown"),
+    [
+        ({"file": "a.json", "v": "1"}, {"v": "1", "file": "a.json"}, " (v=1, file=a.json)"),
+        (None, {}, ""),
+        ({}, None, ""),
+    ],
+    ids=["key-order", "absent-then-empty", "empty-then-absent"],
+)
+def test_revisions_pair_requests_by_parameter_values_not_their_spelling(
+    tmp_path: Path, earlier: dict[str, str] | None, later: dict[str, str] | None, shown: str
+) -> None:
+    """A hand-edited log, or another tool's, can order parameters otherwise or leave out an empty set."""
+    before, log = tmp_path / "before.jsonl", tmp_path / "log.jsonl"
+    for path, digit, parameters in ((before, "1", earlier), (log, "3", later)):
+        record = {k: v for k, v in _request(digit, "").items() if k != "parameters"}
+        if parameters is not None:
+            record["parameters"] = parameters
+        path.write_text(json.dumps(record) + "\n", encoding="utf-8", newline="")
+    (line,) = ledger.revisions(before, log=log)
+    assert line.startswith(f"- changed `wdi`{shown}: 111111111111 -> 333333333333, ")
 
 
 @pytest.mark.parametrize(

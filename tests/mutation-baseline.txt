@@ -100,7 +100,7 @@ sourceledger.ledger.x__history_batches__mutmut_4  codec names are case-insensiti
 sourceledger.ledger.x__history_batches__mutmut_8  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.ledger.x__last_line_start__mutmut_13  reads more at once; finds the same newline
 sourceledger.ledger.x__last_line_start__mutmut_3  differs only for a one-byte first line, which is not JSON
-sourceledger.ledger.x__last_records__mutmut_19  the line is the batch's last, so both end the loop
+sourceledger.ledger.x__logged__mutmut_16  the line is the batch's last, so both end the loop
 sourceledger.ledger.x__log_new_version__mutmut_31  `logged[id]` is read only before that id's own log line, and ids are unique, so the stored value is never read
 sourceledger.ledger.x__record__mutmut_29  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
 sourceledger.ledger.x__record__mutmut_31  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it
