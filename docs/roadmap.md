@@ -12,14 +12,15 @@ which inputs and outputs changed. These are the proposed priorities for getting 
 
 Deposit a frozen research dataset in Zenodo with a version-specific DOI.
 
-The [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census) is the first
-candidate. Its release already builds and verifies with SourceLedger 0.7.0. The 545 MiB package
-records 1,308 Europe PMC bulk files (169 GB) by hash and doesn't copy them. Publication waits on
-the census's own statement licence declaration.
+The [CRediT census](https://github.com/simonvanlierde/credit-matrix/tree/main/census), a dataset of the
+contributor roles stated in open-access papers, is the first candidate. Its release already
+builds and verifies with sourceledger 0.7.0. The 545 MiB package records 1,308 Europe PMC
+bulk files (169 GB) by hash and doesn't copy them. Publication waits on the census's own
+statement licence declaration.
 
 The [R9lab vocabulary pipeline](https://github.com/simonvanlierde/r9lab-vocabulary) records its
-inputs with SourceLedger and follows once it has a frozen dataset. It builds on the
-[pinned Pooch workflow](recipes.md#pooch): Pooch retrieves the files, and SourceLedger records
+inputs with sourceledger and follows once it has a frozen dataset. It builds on the
+[pinned Pooch workflow](recipes.md#pooch): Pooch retrieves the files, and sourceledger records
 the exact inputs and checks the outputs.
 
 - Start with a frozen research dataset whose reuse terms can be checked before publication.
@@ -42,7 +43,7 @@ Test it on two published releases: the recipient should be able to trace one cha
 source version from the two folders alone.
 
 The WDI pilot matched [360 adjacent comparisons across 121 archived vintages](https://github.com/simonvanlierde/sourceledger/issues/107)
-using SourceLedger's row-alignment API.
+using sourceledger's row-alignment API.
 The [two-release PUDL recipe](recipes.md#follow-a-publishers-revision-across-two-releases) provides a second
 case with stable source identifiers and domain-specific comparison rules.
 
@@ -60,10 +61,10 @@ case with stable source identifiers and domain-specific comparison rules.
 | Target | Evidence |
 | --- | --- |
 | Three DOI-versioned datasets | Each deposit links to its verification instructions, and someone outside the producing pipeline verifies its archive. |
-| Three maintained pipeline integrations, including one independent team | The team runs SourceLedger in its own release or revision workflow and can share the evidence publicly. |
+| Three maintained pipeline integrations, including one independent team | The team runs sourceledger in its own release or revision workflow and can share the evidence publicly. |
 | One worked case from a real publisher revision | A reader can follow the input change, identify an affected output and understand the decision about the next release. |
 
-Where it stands in December 2026: four pipelines I maintain run SourceLedger, two of them in
+Where it stands in December 2026: four pipelines I maintain run sourceledger, two of them in
 public repositories. None has a DOI deposit yet, and no independent team uses it.
 
 Start the independent pilot with a team that builds a dataset from published inputs. The PUDL
@@ -75,13 +76,13 @@ Consider a software paper once an independent team can reproduce the workflow.
 
 ## Scope
 
-Sourceledger owns the provenance record, integrity checks and release packaging. Pipelines own
+sourceledger owns the provenance record, integrity checks and release packaging. Pipelines own
 scheduling, downloading at scale and data-specific judgments. Keep existing retrieval tools
 and [record the files they produce](recipes.md#record-a-file-another-tool-downloaded).
 Projects decide which files their source terms allow them to publish.
 
-Before adding a feature, try it with the tools in [Where SourceLedger fits](where-it-fits.md).
+Before adding a feature, try it with the tools in [Where sourceledger fits](where-it-fits.md).
 Use their public APIs and the existing Data Package, RO-Crate or Croissant outputs where a
 pilot needs them. Test the artifact with the tool that will read it. Share general fixes
-and examples with the upstream project. Add to SourceLedger when the pilot identifies a
+and examples with the upstream project. Add to sourceledger when the pilot identifies a
 provenance or integrity gap that belongs here.

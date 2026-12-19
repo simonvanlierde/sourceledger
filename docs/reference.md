@@ -1,8 +1,5 @@
 ---
 title: Manifest and command reference
-redirect_from:
-  - /reports.html
-  - /provenance-report.html
 ---
 
 # Manifest and commands
@@ -143,6 +140,12 @@ differs between clones, worktrees and CI, so set `name` or keep a `pyproject.tom
 file must be the same everywhere. In Python, `build`, `validate` and `release` take `name` from the `Manifest`, or from `name=`.
 Without a name, `validate` and `release` skip the name check, as the fallbacks differ between checkouts.
 The check runs under `validate --only` too.
+
+`build` writes only `$schema`, `name` and `resources` at the top of `datapackage.json`. To add other
+Data Package fields, such as `title`, `description`, `version`, `licenses` or `homepage`,
+write them into `data/processed/datapackage.json` after `build` and before `release`.
+`validate` accepts them, and `release` copies them into the folder it writes. Every `build`, with
+`--only` too, rewrites the file without them, so add them again after each build.
 
 ### Release formats
 

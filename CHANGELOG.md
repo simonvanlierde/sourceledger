@@ -42,6 +42,7 @@ for row in sourceledger.status(sources):
 ### Added
 
 - A docs page for someone who received a dataset: [Check a dataset you received](docs/check-a-dataset.md) goes from a DOI to a checked folder, says what each `verify` problem line means and where the source terms are, and gives producers a data availability sentence. The old section in Safe use now points to it.
+- The [reference](docs/reference.md#package-name) says how to give a release's `datapackage.json` a title, version, licences and other package fields: add them after `build` and before `release`.
 
 ### Changed
 
@@ -55,6 +56,7 @@ for row in sourceledger.status(sources):
 - `verify` reports a `datapackage.json` that is not JSON, not UTF-8 or nested too deeply as a problem with exit code 1, instead of a raw Python error with exit code 3. `report` names such a file too.
 - `release` ends with the command to zip the folder, since Zenodo keeps no folders and a file-by-file upload fails `verify`. It replaces the warning above 100 files.
 - The docs menu's "Start" group is now "Learn", and its tutorial entry reads "First run: a publisher revision".
+- "Where sourceledger fits" no longer says `croissant.json` carries the source records: the RO-Crate and `datapackage.json` beside it do.
 
 ### Fixed
 

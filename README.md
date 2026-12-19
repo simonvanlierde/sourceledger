@@ -94,7 +94,7 @@ the same URL. To rebuild an old release, keep the exact source files, not just t
 - Use [Python](https://simonvanlierde.com/sourceledger/getting-started.html#in-python), [keep your downloader](https://simonvanlierde.com/sourceledger/recipes.html#record-a-file-another-tool-downloaded)
   or [bring your own reader](https://simonvanlierde.com/sourceledger/recipes.html#write-a-custom-reader).
 - [Match rows across versions](https://simonvanlierde.com/sourceledger/recipes.html#compare-two-versions-by-row-key) or [compare releases](https://simonvanlierde.com/sourceledger/reference.html#comparing-releases).
-- Look up [commands, manifest options and reports](https://simonvanlierde.com/sourceledger/reference.html), or see [what SourceLedger checks](https://simonvanlierde.com/sourceledger/assurance-case.html).
+- Look up [commands, manifest options and reports](https://simonvanlierde.com/sourceledger/reference.html), or see [what sourceledger checks](https://simonvanlierde.com/sourceledger/assurance-case.html).
 
 ## Project status
 
@@ -121,4 +121,4 @@ and [SECURITY.md](https://github.com/simonvanlierde/sourceledger/blob/main/.gith
 
 ## Citation
 
-Cite SourceLedger using [CITATION.cff](https://github.com/simonvanlierde/sourceledger/blob/main/CITATION.cff). [MIT license](https://github.com/simonvanlierde/sourceledger/blob/main/LICENSE).
+Cite sourceledger using [CITATION.cff](https://github.com/simonvanlierde/sourceledger/blob/main/CITATION.cff). [MIT license](https://github.com/simonvanlierde/sourceledger/blob/main/LICENSE).

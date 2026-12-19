@@ -1,7 +1,5 @@
 ---
 title: Use sourceledger safely
-redirect_from:
-  - /releases.html
 description: What sourceledger checks for you when it downloads and builds data, and what it leaves to you.
 ---
 

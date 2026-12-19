@@ -1,5 +1,4 @@
 ---
-parent: /reference.html
 title: Download limits and retries
 ---
 

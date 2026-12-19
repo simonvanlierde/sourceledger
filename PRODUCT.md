@@ -28,14 +28,14 @@ The [roadmap](docs/roadmap.md) gives the pilots and the checks that would show p
 
 ## Product boundaries
 
-Sourceledger is a Python library and CLI configured with `sources.toml`. It records
+sourceledger is a Python library and CLI configured with `sources.toml`. It records
 downloads, tracks output provenance, checks outputs and prepares a release folder. Projects
-can keep their own downloaders and hand files to SourceLedger through `record()`.
+can keep their own downloaders and hand files to sourceledger through `record()`.
 
 Its focus is the link from a specific downloaded file to a built output. Start with the
 pipeline's existing tools for retrieval, metadata, attribution and publication. Use a
 documented handoff for gaps between tools. Take a general fix to the project that owns
-the behaviour. Expand SourceLedger when a pilot exposes a gap in recording, tracing or
+the behaviour. Expand sourceledger when a pilot exposes a gap in recording, tracing or
 verifying the data itself.
 
 Each project owns its retrieval logic, numerical comparison rules and publication decisions.

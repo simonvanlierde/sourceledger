@@ -6,7 +6,7 @@ description: The four main stages, the files each one reads and writes, and wher
 # How sourceledger works
 
 sourceledger turns a list of public sources into a dataset in four stages: `fetch`,
-`build`, `validate` and `release`. Each stage is a function in its own module (see
+`build`, `validate` and `release`. Each stage is a public function (see
 [Where the code lives](#where-the-code-lives)) and a command in `sourceledger.cli`. The
 stages talk to each other only through files on disk, so you can run them in separate CI
 jobs, or days apart. `record` takes the place of `fetch` for a file another tool downloaded.
@@ -144,13 +144,19 @@ including non-CSV files, must belong to a source or be the package descriptor.
 
 ## Where the code lives
 
-- `src/sourceledger/manifest.py`: `sources.toml` and the checks on it.
-- `src/sourceledger/ledger.py`: the fetch log, the sidecar records and `record()`.
+- `src/sourceledger/manifest.py`: `sources.toml`, the checks on it, and `Manifest`, the list of
+  sources that `load_manifest` returns with the project settings (`name`, `output_format`,
+  `release_formats`) that `build`, `validate` and `release` fall back on.
+- `src/sourceledger/ledger.py`: the fetch log, the sidecar records, `record()` and `revisions()`.
+  It also holds the file-safety helpers the other modules use: exclusive create, atomic
+  replace, the regular-file open and hashing.
 - `src/sourceledger/fetcher.py`: the HTTP(S) fetcher. It is the only module of sourceledger's own
   that opens a network connection. The release validators run in a subprocess and may fetch.
 - `src/sourceledger/builder.py`: the readers, the outputs and `datapackage.json`.
-- `src/sourceledger/report.py`: `validate`, `status`, `attribution`, `verify` and the
-  standalone HTML provenance report.
+- `src/sourceledger/report.py`: `validate`, `status`, `attribution`, `verify`,
+  `compare_releases` (`revisions OLD NEW`) and the standalone HTML provenance report.
+- `src/sourceledger/comparison.py`: `align_rows`, which pairs the rows of two versions of a table
+  by key ([Recipes](recipes.md) shows it).
 - `src/sourceledger/releaser.py`: `release` and its checks. It runs the RO-Crate and
   Croissant validators, from the release extra, each in its own process.
 - `src/sourceledger/cli.py`: the command line. One argparse subcommand per stage; it runs
