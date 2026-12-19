@@ -317,6 +317,8 @@ def _last_requests(log: Path) -> dict[tuple[str, str], dict[str, Any]]:
     """The record most recently logged for each source id and set of parameters, in first-logged order.
 
     Lines are read as `_logged` reads them, and only the record kept for each request gets the full check.
+    Unlike `_last_records`, a damaged line whose `parameters` is not an object of strings is a request
+    of its own, so no later line replaces it and it is refused.
     """
     records: dict[tuple[str, str], dict[str, Any]] = {}
     numbers: dict[tuple[str, str], int] = {}
@@ -431,13 +433,18 @@ def revisions(before: Path, *, log: Path = FETCH_LOG) -> list[str]:
 
 def _revision_line(entry: dict[str, Any]) -> str:
     """`- changed `ID` (NAME=VALUE): old -> new, ...`, `- added ...` or `- removed ...: was old`."""
-    request = ", ".join(f"{name}={value}" for name, value in entry["parameters"].items())
+    request = ", ".join(f"{name}={_shown(value)}" for name, value in sorted(entry["parameters"].items()))
     head = f"- {entry['status']} `{entry['source_id']}`" + (f" ({request})" if request else "")
     old, after = entry.get("before_sha256"), entry.get("after")
     if after is None:
         return f"{head}: was {entry['before_sha256'][:12]}"
     move = f"{old[:12]} -> " if old else ""
     return f"{head}: {move}{after['sha256'][:12]}, {after['bytes']:,} bytes, {_when(after)} from <{after['url']}>"
+
+
+def _shown(value: str) -> str:
+    """`value`, in JSON quotes when it is empty or holds a character that would make the request line ambiguous."""
+    return json.dumps(value) if not value or any(c in value for c in ",=()") else value
 
 
 def _when(fields: dict[str, Any]) -> str:

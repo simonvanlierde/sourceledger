@@ -204,8 +204,13 @@ the other resources and their revisions. Dataset releases preserve this field.
   or `removed` (only the earlier copy has it), then the source id and its parameters, such as
   `` - changed `wdi` (file=a.json): 76eca751d91f -> 038966de9f6b, ... ``. The log only grows,
   so `removed` appears only when the current log was started again or edited. A request whose
-  parameters change, such as a new date in one, shows as one removed and one added. It prints
-  `no revisions` when nothing changed.
+  parameters change, such as a new date in one, shows as `added`: the earlier request is still
+  in the log, so it is neither changed nor removed. It prints `no revisions` when nothing
+  changed.
+
+  > **Warning:** a value that changes every run, such as a date, run id or cursor, in
+  > `parameters` makes every run an `added` line, new bytes or not. Keep such values out of
+  > `parameters`.
 
 - `revisions OLD NEW` compares two releases when you hold the folders but no fetch logs.
   Each argument is a release folder or the path of its `datapackage.json`. Resources pair by
@@ -297,7 +302,8 @@ sourceledger build --json
 
 These commands print one JSON object on stdout. They do not print the usual text report.
 Every object has `schema_version` (now `1`; it goes up when a field changes meaning or
-goes away), `stage` (the command name) and `errors`. Each error is an object with
+is dropped, while a minor release can make a field present only for some values of another,
+with an Upgrade note), `stage` (the command name) and `errors`. Each error is an object with
 `message` and `help`, the same two lines the text output prints; `help` is `null` when
 there is no known next step. A successful run has an empty `errors` list. Warnings can
 still appear on stderr. `init`, `attribution` and `report` do not accept `--json`: they write a starter file, Markdown or HTML.

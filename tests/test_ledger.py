@@ -1101,6 +1101,14 @@ _A1, _B2 = _request("1", "a.json"), _request("2", "b.json")
         pytest.param([_A1, _B2], [_A1, _B2, _B2, _A1], [], id="reorder-only"),
         pytest.param([_A1], [_A1, _request("4", "c.json")], [("added", "c.json", None, "4")], id="added"),
         pytest.param([_A1, _B2], [_A1], [("removed", "b.json", "2", None)], id="removed"),
+        # A request with new parameters, such as a new date, is appended; the earlier one stays in the log.
+        pytest.param(
+            [_request("4", "a.json")],
+            [_request("4", "a.json"), _request("4", "a2.json")],
+            [("added", "a2.json", None, "4")],
+            id="new-parameters-same-bytes",
+        ),
+        pytest.param([_A1], [_A1, _request("4", "a2.json")], [("added", "a2.json", None, "4")], id="new-parameters"),
         pytest.param(
             [_A1, _B2],
             [_request("4", "c.json"), _request("3", "a.json")],
@@ -1146,7 +1154,7 @@ def test_revisions_compare_each_request_of_a_source(
 @pytest.mark.parametrize(
     ("earlier", "later", "shown"),
     [
-        ({"file": "a.json", "v": "1"}, {"v": "1", "file": "a.json"}, " (v=1, file=a.json)"),
+        ({"file": "a.json", "v": "1"}, {"v": "1", "file": "a.json"}, " (file=a.json, v=1)"),
         (None, {}, ""),
         ({}, None, ""),
     ],
@@ -1164,6 +1172,37 @@ def test_revisions_pair_requests_by_parameter_values_not_their_spelling(
         path.write_text(json.dumps(record) + "\n", encoding="utf-8", newline="")
     (line,) = ledger.revisions(before, log=log)
     assert line.startswith(f"- changed `wdi`{shown}: 111111111111 -> 333333333333, ")
+
+
+@pytest.mark.parametrize(
+    ("parameters", "shown"),
+    [
+        ({"a": "1, b=2"}, '(a="1, b=2")'),
+        ({"a": "1", "b": "2"}, "(a=1, b=2)"),
+        ({"y": "2", "x": "1"}, "(x=1, y=2)"),
+        ({"a": ""}, '(a="")'),
+        ({"a": "f(x)"}, '(a="f(x)")'),
+        ({"a": "x)"}, '(a="x)")'),
+        ({"a": "b=c"}, '(a="b=c")'),
+        ({"a": "XLSX y.json"}, "(a=XLSX y.json)"),
+    ],
+)
+def test_a_revision_line_shows_parameters_sorted_and_quotes_ambiguous_values(
+    parameters: dict[str, str], shown: str
+) -> None:
+    """Two requests never print the same line, and the same request prints the same line in either log."""
+    entry = {"source_id": "wdi", "parameters": parameters, "status": "removed", "before_sha256": "1" * 64}
+    assert ledger._revision_line(entry) == f"- removed `wdi` {shown}: was 111111111111"  # noqa: SLF001
+
+
+def test_revisions_refuses_a_damaged_line_that_other_readers_replace(tmp_path: Path) -> None:
+    """A line whose parameters are not strings is a request of its own, so no later line hides the damage."""
+    before, log = tmp_path / "before.jsonl", tmp_path / "log.jsonl"
+    for path, records in ((before, [_A1]), (log, [{**_A1, "parameters": {"y": 5}}, _A1])):
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="")
+    assert set(ledger._last_records(log)) == {"wdi"}  # noqa: SLF001
+    with pytest.raises(ValueError, match=r"log\.jsonl:1 is not a fetch record$"):
+        ledger.revision_records(before, log=log)
 
 
 @pytest.mark.parametrize(
