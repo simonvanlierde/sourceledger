@@ -372,7 +372,7 @@ sourceledger release v2
 
 ```text
 pudl-generators  new        10,643,130 B  30160046dfa2  PUDL v2026.10.0, DOI 10.5281/zenodo.23375698  https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.10.0/out_eia__yearly_generators.parquet
-- `pudl-generators`: 048faf5314ba -> 30160046dfa2, 10,643,130 bytes, fetched 2026-11-10T17:06:49Z from <https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.10.0/out_eia__yearly_generators.parquet>
+- changed `pudl-generators`: 048faf5314ba -> 30160046dfa2, 10,643,130 bytes, fetched 2026-11-10T17:06:49Z from <https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.10.0/out_eia__yearly_generators.parquet>
 ```
 
 That is what sourceledger knows: the bytes differ, and the log ties each version to a

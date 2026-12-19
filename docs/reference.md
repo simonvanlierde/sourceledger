@@ -194,10 +194,18 @@ the other resources and their revisions. Dataset releases preserve this field.
   fetch over the record, and the outputs still name the record, so run `build` again
   ([what `relogged` means](fetching.md#fetch-status-words)).
 
-- `revisions OLD_LOG` lists the sources whose bytes changed since an earlier copy of the
-  log. Copy the log before you fetch (`cp data/fetches.jsonl before.jsonl`), then run
-  `sourceledger revisions before.jsonl`. It prints `no revisions` when no source changed.
-  A weekly CI run can use it to report a publisher's revision.
+- `revisions OLD_LOG` lists what changed since an earlier copy of the log. Copy the log
+  before you fetch (`cp data/fetches.jsonl before.jsonl`), then run
+  `sourceledger revisions before.jsonl`. A weekly CI run can use it to report a publisher's
+  revision.
+
+  It compares requests: a source id with its `parameters`, the last record of each in either
+  log. Each line starts with `added` (only the current log has it), `changed` (other bytes)
+  or `removed` (only the earlier copy has it), then the source id and its parameters, such as
+  `` - changed `wdi` (file=a.json): 76eca751d91f -> 038966de9f6b, ... ``. The log only grows,
+  so `removed` appears only when the current log was started again or edited. A request whose
+  parameters change, such as a new date in one, shows as one removed and one added. It prints
+  `no revisions` when nothing changed.
 
 - `revisions OLD NEW` compares two releases when you hold the folders but no fetch logs.
   Each argument is a release folder or the path of its `datapackage.json`. Resources pair by
@@ -303,7 +311,7 @@ still appear on stderr. `init`, `attribution` and `report` do not accept `--json
 | `build` | `outputs`, `package` | One `{path, rows}` object per file written, with `rows` `null` for a file copied unchanged, and the path of `datapackage.json`. |
 | `validate` | `problems` | The same list of problem messages the Python function returns. |
 | `verify` | `problems` | The same list of problem messages the Python function returns. |
-| `revisions OLD_LOG` | `revisions` | One object per changed source, in current-log order. New sources are excluded, as in text output. |
+| `revisions OLD_LOG` | `revisions` | One object per added, changed or removed request, in current-log order, then the removed ones in the earlier log's order; see [Revisions](#revisions). |
 | `revisions OLD NEW` | `resources`, `excluded_inputs` | One object per resource and per excluded input, unchanged ones too; see [Comparing releases](#comparing-releases). |
 | `release` | `files`, `excluded`, `formats`, `validators` | The paths in the folder, the ids left out, `"written"` or `"skipped"` for each optional format, and the `file`, `name` and `version` of each check that ran. A refused release has `problems` and `validators` instead. |
 | `release --check` | `problems`, `validators` | The problems found, and each check that ran. |
@@ -325,10 +333,11 @@ The command reads no raw files and makes no network requests.
 
 ### Revisions
 
-Each revision has `source_id`, `before_sha256` and `after`.
-`before_sha256` is the earlier full hash. `after` is the complete latest fetch record,
-with the same fields as a line in `data/fetches.jsonl`.
-The two logs must exist. An empty `revisions` list means no existing source changed bytes.
+Each revision has `source_id`, `parameters` (`{}` when the request logged none), `status`
+(`added`, `changed` or `removed`), and `before_sha256`, `after` or both.
+`before_sha256` is the earlier full hash; an added request has none. `after` is the complete
+latest fetch record, with the same fields as a line in `data/fetches.jsonl`; a removed
+request has none. The two logs must exist. An empty `revisions` list means nothing changed.
 
 ### Comparing releases
 

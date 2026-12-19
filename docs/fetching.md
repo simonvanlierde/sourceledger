@@ -39,3 +39,7 @@ Each line `fetch` prints starts with a status word, set against the last version
   includes a first fetch after cloning a project that commits its fetch log.
 - `relogged`: the same bytes came in another way, such as fetched after a `record` or under a
   new `url` or `vintage`. Run `build`.
+
+`revisions OLD_LOG` compares two copies of the log with other words: `added`, `changed` and
+`removed`, for each source and set of `parameters`
+([other commands](reference.md#other-commands)).
