@@ -168,15 +168,23 @@
         "stage": {"const": "revisions"},
         "revisions": {
           "type": "array",
+          "description": "With an earlier log: one entry per request (source id and parameters) that was added, removed or changed, in current-log order, then the removed ones in the earlier log's order.",
           "items": {
             "type": "object",
             "properties": {
               "source_id": {"type": "string"},
+              "parameters": {"type": "object", "additionalProperties": {"type": "string"}},
+              "status": {"enum": ["added", "removed", "changed"]},
               "before_sha256": {"$ref": "#/$defs/sha256"},
               "after": {"$ref": "#/$defs/logRecord", "unevaluatedProperties": false}
             },
-            "required": ["source_id", "before_sha256", "after"],
-            "additionalProperties": false
+            "required": ["source_id", "parameters", "status"],
+            "additionalProperties": false,
+            "allOf": [
+              {"if": {"properties": {"status": {"const": "added"}}}, "then": {"required": ["after"], "properties": {"before_sha256": false}}},
+              {"if": {"properties": {"status": {"const": "removed"}}}, "then": {"required": ["before_sha256"], "properties": {"after": false}}},
+              {"if": {"properties": {"status": {"const": "changed"}}}, "then": {"required": ["before_sha256", "after"]}}
+            ]
           }
         },
         "resources": {

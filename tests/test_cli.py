@@ -1116,7 +1116,15 @@ def test_json_revisions_describes_changed_bytes(
         "schema_version": 1,
         "stage": "revisions",
         "errors": [],
-        "revisions": [{"source_id": "example", "before_sha256": old["sha256"], "after": new}],
+        "revisions": [
+            {
+                "source_id": "example",
+                "parameters": {},
+                "status": "changed",
+                "before_sha256": old["sha256"],
+                "after": new,
+            }
+        ],
     }
     assert main(["revisions", str(LOG), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["revisions"] == []
@@ -1364,7 +1372,7 @@ def test_every_stage_report_matches_the_published_schema(capsys: pytest.CaptureF
     assert json.loads(LOG.read_text(encoding="utf-8"))["sha256"] == fetched["sha256"]
     Path("before.jsonl").write_bytes(LOG.read_bytes())
     assert _report(capsys, ["record", "example", "data/raw/example.csv", "--dry-run", "--json"], 0)["records"]
-    # A recorded file with other bytes, parameters and a download time: a revision, with recorded_at and parameters.
+    # A recorded file with other bytes, parameters and a download time: a new request, with recorded_at and parameters.
     other = Path("other.csv")
     other.write_text("year,value\n2021,9\n", encoding="utf-8")
     recorded = _report(
@@ -1379,8 +1387,9 @@ def test_every_stage_report_matches_the_published_schema(capsys: pytest.CaptureF
     assert built["package"] == "data/processed/datapackage.json"
     assert _report(capsys, ["validate", "--json"], 0)["problems"] == []
     assert _report(capsys, ["status", "--json"], 0)["sources"]
-    (revision,) = _report(capsys, ["revisions", "before.jsonl", "--json"], 0)["revisions"]
-    assert revision["after"]["parameters"] == {"a": "b"}
+    # The fetched request without parameters is still in the log, so it is not removed.
+    (added,) = _report(capsys, ["revisions", "before.jsonl", "--json"], 0)["revisions"]
+    assert (added["status"], added["parameters"], "before_sha256" in added) == ("added", {"a": "b"}, False)
     assert _report(capsys, ["verify", "data/processed", "--json"], 0)["problems"] == []
     assert _report(capsys, ["release", "out", "--dry-run", "--json"], 0)["files"]
     assert _report(capsys, ["release", "out", "--json"], 0)["validators"]

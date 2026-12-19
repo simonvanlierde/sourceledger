@@ -264,17 +264,12 @@ def _history_batches(log: Path) -> Iterator[tuple[list[str], bool]]:
             physical = following
 
 
-def _last_records(log: Path, *, history: dict[str, set[str]] | None = None) -> dict[str, dict[str, Any]]:
-    """The record most recently logged for each source id, from the fetch log.
+def _logged(log: Path) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Each line of the fetch log with its line number, as an object with a text `source_id`.
 
     A last line cut off by an interrupted fetch is skipped with a warning. Any other line
-    that is not a record is an error that names the line.
-    If given, collect every logged digest for the source IDs in `history`.
+    that is not such an object is an error that names the line.
     """
-    if not log.exists():
-        return {}
-    records: dict[str, dict[str, Any]] = {}
-    numbers: dict[str, int] = {}
     number = 0
     for lines, interrupted in _history_batches(log):
         for index, line in enumerate(lines):
@@ -292,15 +287,47 @@ def _last_records(log: Path, *, history: dict[str, set[str]] | None = None) -> d
             if not (isinstance(record, dict) and isinstance(record.get("source_id"), str)):
                 msg = f"{log.as_posix()}:{number} is not a fetch record"
                 raise ValueError(msg)  # noqa: TRY004  # a damaged log: the CLI reports ValueError as one line
-            _collect_digest(history, record, log, number)
-            records[record["source_id"]] = record
-            numbers[record["source_id"]] = number
+            yield number, record
+
+
+def _last_records(log: Path, *, history: dict[str, set[str]] | None = None) -> dict[str, dict[str, Any]]:
+    """The record most recently logged for each source id, from the fetch log.
+
+    Lines are read as `_logged` reads them. If given, collect every logged digest for the
+    source IDs in `history`.
+    """
+    if not log.exists():
+        return {}
+    records: dict[str, dict[str, Any]] = {}
+    numbers: dict[str, int] = {}
+    for number, record in _logged(log):
+        _collect_digest(history, record, log, number)
+        records[record["source_id"]] = record
+        numbers[record["source_id"]] = number
     # Check the last record for every source. Earlier records need the full check only
     # for sources whose historical digests the caller uses.
     for sid, record in records.items():
         if not _is_record(record):
             msg = f"{log.as_posix()}:{numbers[sid]} is not a fetch record"
             raise ValueError(msg)  # a damaged log: the CLI reports ValueError as one line
+    return records
+
+
+def _last_requests(log: Path) -> dict[tuple[str, str], dict[str, Any]]:
+    """The record most recently logged for each source id and set of parameters, in first-logged order.
+
+    Lines are read as `_logged` reads them, and only the record kept for each request gets the full check.
+    """
+    records: dict[tuple[str, str], dict[str, Any]] = {}
+    numbers: dict[tuple[str, str], int] = {}
+    for number, record in _logged(log):
+        # Any JSON value serializes, so a damaged line still gets a key; the check below reports it.
+        key = record["source_id"], json.dumps(record.get("parameters", {}), sort_keys=True)
+        records[key], numbers[key] = record, number
+    for key, record in records.items():
+        if not _is_record(record):
+            msg = f"{log.as_posix()}:{numbers[key]} is not a fetch record"
+            raise ValueError(msg)
     return records
 
 
@@ -394,17 +421,23 @@ def _lock(raw: Path) -> Generator[None]:
 
 
 def revisions(before: Path, *, log: Path = FETCH_LOG) -> list[str]:
-    """One Markdown line per source whose bytes changed between `before`, an earlier copy of the log, and `log`.
+    """One Markdown line per entry of `revision_records`: added, changed or removed, with its parameters.
 
-    A source that `before` never logged is new, not revised, and is left out. Raises
-    FileNotFoundError when `before` or `log` does not exist: an empty report must mean no
-    revisions, not a missing copy or a run from the wrong directory.
+    Raises FileNotFoundError when `before` or `log` does not exist: an empty report must mean
+    no revisions, not a missing copy or a run from the wrong directory.
     """
-    return [
-        f"- `{r['source_id']}`: {r['before_sha256'][:12]} -> {r['after']['sha256'][:12]}, "
-        f"{r['after']['bytes']:,} bytes, {_when(r['after'])} from <{r['after']['url']}>"
-        for r in revision_records(before, log=log)
-    ]
+    return [_revision_line(r) for r in revision_records(before, log=log)]
+
+
+def _revision_line(entry: dict[str, Any]) -> str:
+    """`- changed `ID` (NAME=VALUE): old -> new, ...`, `- added ...` or `- removed ...: was old`."""
+    request = ", ".join(f"{name}={value}" for name, value in entry["parameters"].items())
+    head = f"- {entry['status']} `{entry['source_id']}`" + (f" ({request})" if request else "")
+    old, after = entry.get("before_sha256"), entry.get("after")
+    if after is None:
+        return f"{head}: was {entry['before_sha256'][:12]}"
+    move = f"{old[:12]} -> " if old else ""
+    return f"{head}: {move}{after['sha256'][:12]}, {after['bytes']:,} bytes, {_when(after)} from <{after['url']}>"
 
 
 def _when(fields: dict[str, Any]) -> str:
@@ -415,16 +448,28 @@ def _when(fields: dict[str, Any]) -> str:
 
 
 def revision_records(before: Path, *, log: Path = FETCH_LOG) -> list[dict[str, Any]]:
-    """Changed sources with their earlier hash and current fetch record, in log order."""
+    """What changed between `before`, an earlier copy of the fetch log, and `log`, request by request.
+
+    Records pair by source id and `parameters`, the last logged record of each pair counting.
+    Each entry has `source_id`, `parameters` and `status`: `added` (only `log` has the request),
+    `changed` (its bytes differ) or `removed` (only `before` has it). Added and changed entries have
+    `after`, the current record; changed and removed ones have `before_sha256`. Entries come in
+    `log` order, then the removed ones in `before` order. Unchanged requests are left out.
+    """
     for path in (before, log):
         if not path.exists():
             raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path.as_posix())
-    old, new = _last_records(before), _last_records(log)
-    return [
-        {"source_id": sid, "before_sha256": old[sid]["sha256"], "after": record}
-        for sid, record in new.items()
-        if sid in old and old[sid]["sha256"] != record["sha256"]
-    ]
+    old, new = _last_requests(before), _last_requests(log)
+    entries = []
+    for key, record in [*new.items(), *((k, r) for k, r in old.items() if k not in new)]:
+        entry = {"source_id": record["source_id"], "parameters": record.get("parameters", {})}
+        if key not in old:
+            entries.append({**entry, "status": "added", "after": record})
+        elif key not in new:
+            entries.append({**entry, "status": "removed", "before_sha256": record["sha256"]})
+        elif old[key]["sha256"] != record["sha256"]:
+            entries.append({**entry, "status": "changed", "before_sha256": old[key]["sha256"], "after": record})
+    return entries
 
 
 def without_query(url: str) -> str:

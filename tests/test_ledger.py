@@ -17,6 +17,7 @@ from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
+import jsonschema
 import pytest
 from support import (
     _DATA,
@@ -24,6 +25,7 @@ from support import (
     FIXTURE,
     LOG,
     RAW,
+    REPORT_SCHEMA,
     TERMS,
     WHEN,
     _http_error,
@@ -48,7 +50,7 @@ from sourceledger.cli import main
 def test_revisions_names_a_source_whose_bytes_changed(
     upstream: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The weekly report lists a revised source, and neither an unchanged one nor one new to the log."""
+    """The weekly report lists a revised source and one new to the log, but not an unchanged one."""
     _run("fetch")
     before = tmp_path / "before.jsonl"
     before.write_text(LOG.read_text(encoding="utf-8"), encoding="utf-8")
@@ -64,12 +66,13 @@ def test_revisions_names_a_source_whose_bytes_changed(
     assert main(["revisions", str(before)]) == 0
     (line,) = capsys.readouterr().out.splitlines()
     old, new = (hashlib.sha256(t.encode()).hexdigest()[:12] for t in (FIXTURE, FIXTURE + "2022,3.5\n"))
-    assert line.startswith(f"- `example`: {old} -> {new}, ")
+    assert line.startswith(f"- changed `example`: {old} -> {new}, ")
 
     before.write_text("", encoding="utf-8", newline="")
     capsys.readouterr()
     assert main(["revisions", str(before)]) == 0
-    assert capsys.readouterr().out == "no revisions\n"
+    (line,) = capsys.readouterr().out.splitlines()
+    assert line.startswith(f"- added `example`: {new}, ")
 
 
 def test_a_cut_off_last_log_line_is_dropped_not_fatal(upstream: Path, tmp_path: Path) -> None:
@@ -1064,3 +1067,87 @@ def test_an_append_drops_only_the_last_piece_the_reader_would_skip(tmp_path: Pat
     ledger._append(log, added)  # noqa: SLF001
     assert log.read_bytes() == first + kept + json.dumps(ledger.log_fields(added)).encode() + b"\n"
     assert set(ledger._last_records(log)) == {"a", "b"}  # noqa: SLF001
+
+
+def _request(digit: str, file: str) -> dict[str, object]:
+    """A logged record of source `wdi` for `file`, whose SHA-256 is `digit` 64 times."""
+    return {
+        "source_id": "wdi",
+        "url": "u",
+        "retrieved_at": "t",
+        "sha256": digit * 64,
+        "bytes": 1,
+        **dict.fromkeys(("vintage", "last_modified", "etag", "final_url", "archive_url"), ""),
+        "env_headers": [],
+        "parameters": {"file": file},
+    }
+
+
+_A1, _B2 = _request("1", "a.json"), _request("2", "b.json")
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "expected"),
+    [
+        pytest.param(
+            [_A1, _B2], [_A1, _B2, _request("3", "a.json"), _B2], [("changed", "a.json", "1", "3")], id="changed-first"
+        ),
+        pytest.param(
+            [_A1, _B2], [_A1, _B2, _B2, _request("3", "a.json")], [("changed", "a.json", "1", "3")], id="changed-last"
+        ),
+        pytest.param([_A1, _B2], [_A1, _B2, _B2, _A1], [], id="reorder-only"),
+        pytest.param([_A1], [_A1, _request("4", "c.json")], [("added", "c.json", None, "4")], id="added"),
+        pytest.param([_A1, _B2], [_A1], [("removed", "b.json", "2", None)], id="removed"),
+        pytest.param(
+            [_A1, _B2],
+            [_request("4", "c.json"), _request("3", "a.json")],
+            [("added", "c.json", None, "4"), ("changed", "a.json", "1", "3"), ("removed", "b.json", "2", None)],
+            id="all-three",
+        ),
+    ],
+)
+def test_revisions_compare_each_request_of_a_source(
+    tmp_path: Path,
+    earlier: list[dict[str, object]],
+    later: list[dict[str, object]],
+    expected: list[tuple[str, str, str | None, str | None]],
+) -> None:
+    """Records pair by source id and parameters, so log order neither hides nor invents a revision."""
+    before, log = tmp_path / "before.jsonl", tmp_path / "log.jsonl"
+    for path, records in ((before, earlier), (log, later)):
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="")
+    got = ledger.revision_records(before, log=log)
+    want = []
+    for status, file, old, new in expected:
+        entry: dict[str, object] = {"source_id": "wdi", "parameters": {"file": file}, "status": status}
+        if old is not None:
+            entry["before_sha256"] = old * 64
+        if new is not None:
+            entry["after"] = _request(new, file)
+        want.append(entry)
+    assert got == want
+    jsonschema.Draft202012Validator(REPORT_SCHEMA).validate(
+        {"schema_version": 1, "stage": "revisions", "errors": [], "revisions": got}
+    )
+    lines = ledger.revisions(before, log=log)
+    assert [line.split(":")[0] for line in lines] == [f"- {s} `wdi` (file={f})" for s, f, _, _ in expected]
+    shown = {
+        "changed": "111111111111 -> 333333333333, 1 bytes",
+        "added": "444444444444, 1 bytes",
+        "removed": "was 222222222222",
+    }
+    assert all(shown[s] in line for line, (s, *_) in zip(lines, expected, strict=True))
+
+
+@pytest.mark.parametrize(
+    ("status", "drop"),
+    [("added", "after"), ("changed", "after"), ("changed", "before_sha256"), ("removed", "before_sha256")],
+)
+def test_the_schema_refuses_a_revision_without_what_its_status_needs(status: str, drop: str) -> None:
+    """Added entries carry `after`, removed ones `before_sha256`, and changed ones both; none carries the other."""
+    full = {"source_id": "wdi", "parameters": {}, "status": status, "before_sha256": "1" * 64, "after": _A1}
+    validator = jsonschema.Draft202012Validator(REPORT_SCHEMA)
+    report = {"schema_version": 1, "stage": "revisions", "errors": []}
+    assert not validator.is_valid({**report, "revisions": [{k: v for k, v in full.items() if k != drop}]})
+    if status != "changed":
+        assert not validator.is_valid({**report, "revisions": [full]})
