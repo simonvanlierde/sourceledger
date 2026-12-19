@@ -7,7 +7,6 @@ import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
-from typing import Self
 
 import pytest
 from hypothesis import settings
@@ -84,7 +83,7 @@ class _AnyDatetime(type):
 
 class _FrozenDatetime(datetime, metaclass=_AnyDatetime):
     @classmethod
-    def now(cls, tz: tzinfo | None = None) -> Self:  # noqa: ARG003  # sourceledger only asks for UTC
+    def now(cls, tz: tzinfo | None = None) -> datetime:  # noqa: ARG003  # sourceledger only asks for UTC
         return cls.fromtimestamp(NOW.timestamp(), tz=UTC)
 
 
