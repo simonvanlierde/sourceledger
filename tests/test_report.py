@@ -8,7 +8,6 @@ import time
 from datetime import datetime, tzinfo
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Self
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -1202,7 +1201,7 @@ def test_scan_reports_rows_and_a_stale_stamp(tmp_path: Path, text: str, stamp: s
 
 class _AnHourLater(datetime):
     @classmethod
-    def now(cls, tz: tzinfo | None = None) -> Self:
+    def now(cls, tz: tzinfo | None = None) -> datetime:
         return cls.fromtimestamp(time.time() + 3600, tz=tz)
 
 
