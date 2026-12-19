@@ -127,6 +127,9 @@ def test_a_log_line_missing_a_field_or_of_the_wrong_type_is_not_a_record(
     log.write_text(json.dumps(fields) + "\n", encoding="utf-8", newline="")
     with pytest.raises(ValueError, match=r"log\.jsonl:1 is not a fetch record$"):
         ledger.revisions(before, log=log)
+    # status reads the last record per source, as fetch and build do, and checks it the same way.
+    with pytest.raises(ValueError, match=r"log\.jsonl:1 is not a fetch record$"):
+        report_mod.status_records([], log=log)
 
 
 @pytest.mark.usefixtures("upstream")
