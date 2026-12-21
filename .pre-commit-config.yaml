@@ -114,7 +114,7 @@ repos:
   # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
   # maintained fork of actionlint that adds release, cache and concurrency checks.
   - repo: https://github.com/jdx/jactionlint
-    rev: 78d575f30adb2ba976bff105df28d1c152f2b14e # frozen: v2.7.1
+    rev: a802612e0846e690cda57bfdd3113b53cf4683a2 # frozen: v2.7.2
     hooks:
       - id: jactionlint
 
@@ -151,7 +151,7 @@ repos:
         # Upstream leaves repo-review unpinned.
         additional_dependencies: ["repo-review[cli]==1.3.0"]
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: 10e90d8bc9f1e08f45b243a79d7340e6d8df4020 # frozen: v0.3.11
+    rev: 14c1b1b7aa21245e09a6dc92288a975e2c26071b # frozen: v0.4.2
     hooks:
       - id: rumdl
         args: [--fix]
