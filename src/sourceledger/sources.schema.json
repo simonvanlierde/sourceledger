@@ -5,6 +5,7 @@
   "description": "The manifest sourceledger fetches, builds and validates: one [[source]] table per input.",
   "type": "object",
   "additionalProperties": false,
+  "required": ["source"],
   "properties": {
     "name": {
       "type": "string",
@@ -23,13 +24,14 @@
     },
     "source": {
       "type": "array",
+      "minItems": 1,
       "items": { "$ref": "#/$defs/source" }
     }
   },
   "$defs": {
     "source": {
       "type": "object",
-      "description": "One input. Keys other than these are kept, for a project's own reader.",
+      "description": "One input. Keys other than these are kept, for a project's own reader, unless one is a near miss of an optional key, such as sha265.",
       "required": ["id", "status"],
       "properties": {
         "id": {

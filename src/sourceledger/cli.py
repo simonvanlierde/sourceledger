@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import io
 import json
 import logging
 import os
@@ -41,7 +42,6 @@ from sourceledger.ledger import (
 from sourceledger.manifest import (
     MANIFEST,
     Source,
-    implemented,
     init,
     load_manifest,
     load_output_format,
@@ -49,6 +49,7 @@ from sourceledger.manifest import (
     load_release_formats,
     output_name,
     printable,
+    runnable,
     select,
 )
 from sourceledger.releaser import CODEMETA, ReleaseError, check_release, release
@@ -126,7 +127,14 @@ docs: https://simonvanlierde.com/sourceledger/reference.html
 
 
 class _UsageError(Exception):
-    """An argument the parser could not check, such as an id sources.toml does not have."""
+    """An argument the parser could not check, such as an id sources.toml does not have.
+
+    `lists_ids` is False when the ids are right, so listing them would not help.
+    """
+
+    def __init__(self, message: str, *, lists_ids: bool = True) -> None:
+        super().__init__(message)
+        self.lists_ids = lists_ids
 
 
 class _ParseError(Exception):
@@ -143,11 +151,34 @@ class _ArgumentParser(argparse.ArgumentParser):
         raise _ParseError(message, self)
 
 
+def _shown(text: str) -> str:
+    r"""`text` with each control character shown as an escape, such as `\x1b`, but its line breaks kept, CRLF as LF.
+
+    For errors and warnings, which quote server replies and fetch log fields: an ESC that reached the
+    terminal could clear the screen or plant a link. One-line output goes through `printable`.
+    """
+    return "\n".join(printable(line) for line in text.replace("\r\n", "\n").split("\n"))
+
+
+class _Shown(logging.Formatter):
+    """Warnings quote server replies and log lines too."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return _shown(super().format(record))
+
+
 def _error(message: str, help_: str | None) -> None:
     """Print one error, rustc style: what went wrong, then what to do about it when that is known."""
-    print(f"error: {message}", file=sys.stderr)
+    print(f"error: {_shown(message)}", file=sys.stderr)
     if help_:
-        print(f"help: {help_}", file=sys.stderr)
+        print(f"help: {_shown(help_)}", file=sys.stderr)
+
+
+class _Discard(io.TextIOBase):
+    """A stdout that drops what it is given; unlike dup2 onto fd 1, it leaves an embedding process's fd alone."""
+
+    def write(self, text: str) -> int:
+        return len(text)
 
 
 @dataclasses.dataclass
@@ -161,11 +192,25 @@ class _Run:
     user_agent: str
     build_revision: str | None
     result: dict[str, object] = dataclasses.field(default_factory=dict)
+    stdout_error: OSError | None = None  # why stdout could not be written; `_finish` reports it
 
     def say(self, line: str) -> None:
-        """Print a line of the text report; --json prints the report as one object instead."""
+        """Print a line of the text report through `printable`; --json prints the report as one object instead."""
         if not self.args.json:
-            print(line)
+            self.out(printable(line) + "\n")
+
+    def out(self, text: str) -> None:
+        """Write `text` to stdout, unless an earlier write failed: one full disk or closed pipe, one error line.
+
+        Stdout is then swapped for `_Discard`, so the output it could not write does not fail again at exit.
+        """
+        if self.stdout_error is None:
+            try:
+                sys.stdout.write(text)
+                sys.stdout.flush()  # a full disk fails here, not at exit; and results stay ahead of errors
+            except OSError as error:
+                self.stdout_error = error
+                sys.stdout = _Discard()
 
 
 def _parser(prog: str, manifest: Path) -> argparse.ArgumentParser:
@@ -188,10 +233,14 @@ def _parser(prog: str, manifest: Path) -> argparse.ArgumentParser:
     # For the stages without these options: text output, and the manifest an error may name.
     parser.set_defaults(json=False, manifest=manifest)
     stages = parser.add_subparsers(dest="stage", required=True, metavar="STAGE", title="stages")
-    manifest_option = _ArgumentParser(add_help=False)
-    manifest_option.add_argument(
-        "--manifest", type=Path, default=manifest, metavar="PATH", help="the manifest to read (default: %(default)s)"
-    )
+    manifest_option, init_manifest_option = _ArgumentParser(add_help=False), _ArgumentParser(add_help=False)
+    for option, what in (
+        (manifest_option, "the manifest to read"),
+        (init_manifest_option, "where to write the starter manifest"),
+    ):
+        option.add_argument(
+            "--manifest", type=Path, default=manifest, metavar="PATH", help=f"{what} (default: %(default)s)"
+        )
     json_option = _ArgumentParser(add_help=False)
     json_option.add_argument(_JSON_FLAG, action="store_true", help="print one JSON object instead of text")
     json_option.set_defaults(takes_json=True)  # copied into each parser that has the option
@@ -200,7 +249,7 @@ def _parser(prog: str, manifest: Path) -> argparse.ArgumentParser:
     dry_run_option = _ArgumentParser(add_help=False)
     dry_run_option.add_argument("--dry-run", action="store_true", help="say what would happen, and write nothing")
     parents = {
-        "init": [manifest_option],
+        "init": [init_manifest_option],
         "fetch": [manifest_option, only_option, dry_run_option, json_option],
         "record": [manifest_option, dry_run_option, json_option],
         "build": [manifest_option, only_option, dry_run_option, json_option],
@@ -340,6 +389,9 @@ def entry(
     """
     if hasattr(signal, "SIGPIPE"):  # not on Windows
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    # A stream the shell closed (`>&-`, `2>&-`) is None: print would fail, or put errors on stdout.
+    sys.stdout = sys.stdout or Path(os.devnull).open("w", encoding="utf-8")  # noqa: SIM115  # open for the process
+    sys.stderr = sys.stderr or Path(os.devnull).open("w", encoding="utf-8")  # noqa: SIM115
     # Windows writes redirected output in the locale's code page with CRLF; the HTML report says UTF-8.
     for stream, newline in ((sys.stdout, {"newline": "\n"}), (sys.stderr, {})):
         if reconfigure := getattr(stream, "reconfigure", None):
@@ -386,7 +438,9 @@ def main(  # the entry point: parse, run one stage, report it
     except _ParseError as error:
         _usage_error(error, argv, args)
     # Retries and recovered fetch logs are reported as warnings, on stderr.
-    logging.basicConfig(format=f"{prog}: %(message)s", level=logging.WARNING)
+    warnings = logging.StreamHandler()
+    warnings.setFormatter(_Shown(f"{prog}: %(message)s"))
+    logging.basicConfig(handlers=[warnings], level=logging.WARNING)
     return _main(_Run(args, argv, parse, prog, user_agent, build_revision))
 
 
@@ -413,12 +467,12 @@ def _usage_error(error: _ParseError, argv: list[str], args: argparse.Namespace |
 
 
 def _main(run: _Run) -> int:
-    """Run the stage, then print its errors (or its JSON report); the exit code."""
+    """Run the stage, then `_finish` it; the exit code."""
     errors: list[tuple[str, str | None]] = []
     try:
         code = EXIT_PROBLEMS if run.args.run(run) else EXIT_OK
     except _UsageError as error:
-        errors = [(str(error), f"run `{run.prog} status` to list the source ids")]
+        errors = [(str(error), f"run `{run.prog} status` to list the source ids" if error.lists_ids else None)]
         code = EXIT_USAGE
     except FetchError as error:
         errors = [_fetch_failure(failure, run.prog, kept=bool(error.records)) for failure in error.failures]
@@ -445,12 +499,22 @@ def _main(run: _Run) -> int:
     except Exception as error:  # noqa: BLE001  # such as a project's parser failing: one line, not a traceback
         errors = [(f"{type(error).__name__}: {error}", None)]
         code = EXIT_FAILED
+    return _finish(run, code, errors)
+
+
+def _finish(run: _Run, code: int, errors: list[tuple[str, str | None]]) -> int:
+    """Print the errors, or the JSON report; `code`, or 3 when stdout could not be written."""
+    text = ""
     if run.args.json:
         document = {"schema_version": JSON_SCHEMA_VERSION, "stage": run.args.stage, **run.result}
         document["errors"] = [{"message": message, "help": help_} for message, help_ in errors]
-        print(json.dumps(document))
-    else:
-        sys.stdout.flush()  # keep completed results ahead of errors when both streams share a file
+        text = json.dumps(document) + "\n"
+    run.out(text)
+    if lost := run.stdout_error:
+        if not isinstance(lost, BrokenPipeError):  # a reader that went away is not an error
+            errors = [*errors, (f"could not write the output: {lost}", None)]
+        code = EXIT_FAILED
+    if not run.args.json or lost:  # when the JSON report is lost, its errors still reach stderr
         for message, help_ in errors:
             _error(message, help_)
     return code
@@ -530,6 +594,14 @@ def _sources(run: _Run, ids: list[str] | None = None) -> list[Source]:
     return sources
 
 
+def _runnable_only(run: _Run, sources: list[Source]) -> list[Source]:
+    """The implemented sources fetch or build runs; a usage error when --only names an unimplemented one."""
+    try:
+        return runnable(sources, run.args.only)
+    except ValueError as error:
+        raise _UsageError(str(error), lists_ids=False) from error
+
+
 def _new(record: FetchRecord, before: dict[str, dict[str, Any]]) -> bool:
     """Whether the record's bytes differ from the last ones `before` logged for its source."""
     return before.get(record.source_id, {}).get("sha256") != record.sha256
@@ -580,8 +652,8 @@ def _report_problems(run: _Run, problems: list[str]) -> list[str]:
     """The problems and their count, on stdout: they are the stage's result."""
     run.result["problems"] = problems
     for problem in problems:
-        # Names from a received folder; --json escapes them itself, and keeps them exact.
-        run.say(printable(problem))
+        # Names from a received folder: say escapes them; --json escapes them itself, and keeps them exact.
+        run.say(problem)
     run.say(_problems(len(problems)))
     return problems
 
@@ -590,7 +662,7 @@ def _progress(run: _Run) -> Callable[[str], None] | None:
     """Progress lines on stderr, only for a person watching a terminal."""
     if run.args.json or not sys.stderr.isatty():
         return None
-    return lambda where: print(f"fetching {where}", file=sys.stderr)
+    return lambda where: print(f"fetching {printable(where)}", file=sys.stderr)
 
 
 def _init_stage(run: _Run) -> list[str]:
@@ -601,8 +673,8 @@ def _init_stage(run: _Run) -> list[str]:
 
 def _fetch_stage(run: _Run) -> list[str]:
     sources = _sources(run)
+    todo = _runnable_only(run, sources)
     if run.args.dry_run:
-        todo = implemented(select(sources, run.args.only))
         run.result["dry_run"] = True
         run.result["would_fetch"] = [{"source_id": s["id"], "url": s["url"]} for s in todo]
         for source in todo:
@@ -657,12 +729,13 @@ def _record_stage(run: _Run) -> list[str]:
 
 def _build_stage(run: _Run) -> list[str]:
     sources = _sources(run)
+    todo = _runnable_only(run, sources)
     output_format = load_output_format(run.args.manifest)
     package = (PROCESSED / DATAPACKAGE).as_posix()
     if run.args.dry_run:
         check_build_revision(run.build_revision)
         would = []
-        for source in implemented(select(sources, run.args.only)):
+        for source in todo:
             current_record(source, RAW)  # the same refusal build gives for a missing or changed raw file
             would.append((PROCESSED / output_name(source, output_format)).as_posix())
         would.append(package)
@@ -703,7 +776,7 @@ def _status_stage(run: _Run) -> list[str]:
         run.result["sources"] = status_records(sources)
     else:
         for line in status(sources):
-            print(line)
+            run.say(line)
     return []
 
 
@@ -720,15 +793,15 @@ def _revisions_stage(run: _Run) -> list[str]:
             run.result.update(result)
         else:
             for line in comparison_lines(result):
-                print(line)
-            print(f"compared metadata only; run `{run.prog} verify` on each folder to check its files")
+                run.say(line)
+            run.say(f"compared metadata only; run `{run.prog} verify` on each folder to check its files")
         return []
     # Not a problem: a revised source is news, and the tripwire test decides whether it breaks anything.
     if run.args.json:
         run.result["revisions"] = revision_records(run.args.path)
     else:
         for line in revisions(run.args.path) or ["no revisions"]:
-            print(line)
+            run.say(line)
     return []
 
 
@@ -785,7 +858,7 @@ def _say_release(run: _Run, result: dict[str, Any]) -> None:
 
 
 def _report_stage(run: _Run) -> list[str]:
-    print(report(load_manifest(run.args.manifest)), end="")
+    run.out(report(load_manifest(run.args.manifest)))
     return []
 
 
