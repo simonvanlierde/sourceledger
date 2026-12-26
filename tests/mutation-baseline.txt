@@ -26,7 +26,7 @@ sourceledger.builder.x__write_cells__mutmut_64  newline=None translates "\n" to 
 sourceledger.builder.x__write_cells__mutmut_66  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
 sourceledger.builder.x__write_cells__mutmut_67  newline=None translates "\n" to os.linesep, which is "\n" on Linux, where the job runs
 sourceledger.builder.x__write_cells__mutmut_69  codec names are case-insensitive: "UTF-8" is utf-8
-sourceledger.builder.x_build_sources__mutmut_19  reading the old descriptor cannot change the resources in a full build
+sourceledger.builder.x_build_sources__mutmut_18  reading the old descriptor cannot change the resources in a full build
 sourceledger.builder.x_json_bytes__mutmut_4  None is falsy, as False is
 sourceledger.builder.x_parse_csv__mutmut_18  StringIO's default newline translates nothing either
 sourceledger.builder.x_parse_csv__mutmut_23  _checked_rows already refuses every row whose length differs from the header, so zip never sees unequal lengths
@@ -36,19 +36,27 @@ sourceledger.builder.x_read_output__mutmut_4  the default text encoding is UTF-8
 sourceledger.builder.x_read_output__mutmut_6  the default text encoding is UTF-8 on Linux and on 3.15 (PEP 686); the explicit one is for Windows on 3.12-3.14
 sourceledger.builder.x_read_output__mutmut_9  codec names are case-insensitive: "UTF-8" is utf-8
 sourceledger.cli.x__check_record_args__mutmut_21  rpartition and partition return the same separator: "=" when present, "" when not
-sourceledger.cli.x__parser__mutmut_112  add_help=None is falsy, the same as False
-sourceledger.cli.x__parser__mutmut_156  allow_abbrev=None is falsy, the same as False
+sourceledger.cli.x__parser__mutmut_116  add_help=None is falsy, the same as False
+sourceledger.cli.x__parser__mutmut_160  allow_abbrev=None is falsy, the same as False
 sourceledger.cli.x__parser__mutmut_20  importlib.metadata matches distribution names case-insensitively, so the same version comes back
 sourceledger.cli.x__parser__mutmut_36  json=None and json=False are both falsy for every check on args.json
 sourceledger.cli.x__parser__mutmut_37  revisions and verify, the stages without --manifest, never read the manifest path
 sourceledger.cli.x__parser__mutmut_58  add_help=None is falsy, the same as False
+sourceledger.cli.x__parser__mutmut_60  add_help=None is falsy, the same as False
 sourceledger.cli.x__parser__mutmut_6  allow_abbrev=None is falsy, the same as False
-sourceledger.cli.x__parser__mutmut_77  add_help=None is falsy, the same as False
-sourceledger.cli.x__parser__mutmut_93  add_help=None is falsy, the same as False
+sourceledger.cli.x__parser__mutmut_81  add_help=None is falsy, the same as False
+sourceledger.cli.x__parser__mutmut_97  add_help=None is falsy, the same as False
 sourceledger.cli.x__record_stage__mutmut_17  closefd=None is falsy, the same as False
+sourceledger.cli.x__runnable_only__mutmut_6  lists_ids=None is falsy, the same as False
+sourceledger.cli.x_entry__mutmut_16  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
+sourceledger.cli.x_entry__mutmut_18  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
+sourceledger.cli.x_entry__mutmut_23  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
+sourceledger.cli.x_entry__mutmut_27  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
+sourceledger.cli.x_entry__mutmut_29  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
+sourceledger.cli.x_entry__mutmut_34  equivalent: the reconfigure below sets the stream to UTF-8 before anything is written
 sourceledger.cli.x_main__mutmut_28  equivalent: args=None takes the argv fallback, which finds --json where the parser does (after the stage, before --, unabbreviated), so no command line reads it differently
-sourceledger.cli.x_main__mutmut_33  level=None leaves basicConfig's default, WARNING
-sourceledger.cli.x_main__mutmut_35  basicConfig with no level leaves the root logger at its default, WARNING
+sourceledger.cli.x_main__mutmut_36  level=None leaves basicConfig's default, WARNING
+sourceledger.cli.x_main__mutmut_38  basicConfig with no level leaves the root logger at its default, WARNING
 sourceledger.fetcher.x__archive__mutmut_18  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_19  HTTP header names are case-insensitive
 sourceledger.fetcher.x__archive__mutmut_30  HTTP header names are case-insensitive
@@ -112,6 +120,8 @@ sourceledger.ledger.x_log_version__mutmut_31  the flag is implied by `stated`, w
 sourceledger.ledger.x_record_file__mutmut_81  before _take_in assigns it, temp is only tested for truthiness in cleanup
 sourceledger.ledger.x_without_query__mutmut_4  geturl leaves out a query that is None, as it does an empty one
 sourceledger.ledger.x_without_query__mutmut_5  geturl leaves out a fragment that is None, as it does an empty one
+sourceledger.manifest.x__check_keys__mutmut_12  equivalent: only close[0] is read, and get_close_matches puts the best match first whatever n is
+sourceledger.manifest.x__check_keys__mutmut_9  equivalent: only close[0] is read, and get_close_matches puts the best match first whatever n is
 sourceledger.manifest.x__check_text__mutmut_3  the separator only keeps strings apart; letters added to it are not control characters, so the search finds the same
 sourceledger.manifest.x__check_url__mutmut_32  the separator only keeps the parts apart; ASCII letters added to it leave isascii unchanged
 sourceledger.manifest.x_init__mutmut_2  codec names are case-insensitive, and the default encoding is UTF-8 on every CI host (Linux, UTF-8 locale); a Windows job would see it

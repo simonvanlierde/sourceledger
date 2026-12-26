@@ -75,7 +75,7 @@ repos:
   # .json files are read as JSON5, so comments and trailing commas in tsconfig
   # and VS Code settings pass; syntax errors and duplicate keys fail.
   - repo: https://github.com/simonvanlierde/jsonvet
-    rev: b56355ba1b7dd807944177a126592f8cb2cd3255 # frozen: v3.5.1
+    rev: bcbb9c3eb6199f81d430fbf5643a6b774103e631 # frozen: v4.1.1
     hooks:
       - id: jsonvet
 
@@ -98,7 +98,7 @@ repos:
 
   # gitleaks' successor from the same authors. gitleaks takes security fixes only.
   - repo: https://github.com/betterleaks/betterleaks
-    rev: 39d5bdcf34db54e944facac5cf6e8b03db5e2b99 # frozen: v1.10.1
+    rev: bc75d2b1c15aa90276023ec7fd4c61ef5853af76 # frozen: v2.0.3
     hooks:
       - id: betterleaks
 
@@ -114,7 +114,7 @@ repos:
   # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
   # maintained fork of actionlint that adds release, cache and concurrency checks.
   - repo: https://github.com/jdx/jactionlint
-    rev: 1342457921f4894b882889c5beaa42ff39d417e4 # frozen: v2.7.0
+    rev: a802612e0846e690cda57bfdd3113b53cf4683a2 # frozen: v2.7.2
     hooks:
       - id: jactionlint
 
@@ -151,7 +151,7 @@ repos:
         # Upstream leaves repo-review unpinned.
         additional_dependencies: ["repo-review[cli]==1.3.0"]
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: bbae6c7d03f733058116f922c835a7fd500ce30a # frozen: v0.3.10
+    rev: 14c1b1b7aa21245e09a6dc92288a975e2c26071b # frozen: v0.4.2
     hooks:
       - id: rumdl
         args: [--fix]
@@ -160,7 +160,7 @@ repos:
   # fix, because its fixes changed place names, URLs, data and short flag bundles.
   # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
-    rev: 276087d9a4f06398b3e04825487805e2d7375888 # frozen: v1.52.2
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
         args: [--force-exclude]

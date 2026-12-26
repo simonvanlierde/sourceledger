@@ -92,6 +92,10 @@ def _missing_encoding(call: ast.Call) -> bool:
 )
 def test_text_files_are_opened_as_utf_8(path: Path) -> None:
     """Windows on Python 3.14 decodes text in the locale code page (cp1252) unless told otherwise."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    # The clean-test and stats runs leave MUTANT_UNDER_TEST unset or empty, so look at the file itself.
+    if path.is_relative_to(SRC) and "__mutmut_" in text:
+        pytest.skip("mutmut's copy of src/ holds every mutant, including ones that drop encoding=")
+    tree = ast.parse(text)
     missing = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and _missing_encoding(node)]
     assert not missing, f"{path.name}: no encoding= at lines {missing}"
