@@ -554,7 +554,7 @@ def test_validate_requires_reuse_terms(upstream: Path, tmp_path: Path, capsys: p
     _manifest(tmp_path, upstream.as_uri(), terms="")
     _run("fetch", "build")
     assert _run("validate") == [1]
-    assert "example: no terms" in capsys.readouterr().out
+    assert "example: needs both terms and terms_url" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -882,7 +882,8 @@ def test_status_of_no_sources_is_no_lines(tmp_path: Path) -> None:
 
 def test_terms_need_both_the_words_and_the_url() -> None:
     source = {"id": "a", "terms": "CC0", "license": "CC0-1.0", "redistribute": True}
-    assert report_mod._terms_problems(source) == ["a: no terms or terms_url; record the publisher's reuse terms"]  # noqa: SLF001
+    problems = report_mod._terms_problems(source)  # noqa: SLF001
+    assert problems == ["a: needs both terms and terms_url; record the publisher's reuse terms and where they are"]
 
 
 def test_validate_checks_sources_after_an_unimplemented_or_unknown_one(
@@ -896,7 +897,7 @@ def test_validate_checks_sources_after_an_unimplemented_or_unknown_one(
     ]
     monkeypatch.chdir(tmp_path)
     problems = report_mod.validate(sources)
-    assert any(p.startswith("x: no terms") for p in problems)
+    assert any(p.startswith("x: needs both terms") for p in problems)
 
 
 def test_attribution_keeps_non_breaking_spaces_in_the_publisher_s_words() -> None:

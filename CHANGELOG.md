@@ -10,6 +10,9 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Upgrade notes
 
+- `sourceledger.load_manifest` and every stage now refuse a `sources.toml` with no `[[source]]`. If you start from `init`, uncomment its example source or add your own first.
+- `fetch --only ID` and `build --only ID` now exit 2 when `ID` is an unimplemented source, instead of doing nothing and exiting 0. In Python, `fetch` and `build` raise `ValueError`. Drop the id from `--only`, or set `status = "implemented"`.
+- A source key close to an optional key sourceledger reads, such as `sha265` or `max_byte`, is now refused with the key it is close to. Keys close to `id`, `url`, `status`, `name` or `reason`, such as `uid` or `urls`, are still kept. If your own reader uses a refused key, rename it.
 - `build` now refuses a JSON or Excel source whose table would hold more than 8 cells per byte of its JSON text or sheet, an Excel table with more than 8 characters of text per byte of its sheet and shared strings, or an Excel row past 1,048,576. It also refuses a gzipped JSON file, or any part of a workbook, that unpacks to over 1 MiB and to more than 100 times its packed size. Ordinary files stay far below these limits. If a real source hits one, read it with your own parser through `sourceledger.entry(parse=...)`.
 - If a source's data really is an HTML page at a URL that does not end in `.htm` or `.html`, set `format = "file"` or a `sha256` pin for it in `sources.toml`. `fetch` now refuses such a page otherwise.
 
@@ -32,6 +35,10 @@ a breaking change comes only in a minor version (see Stability in the README).
 
 ### Fixed
 
+- Errors, warnings and text output show control characters as escapes, such as `\x1b`. A server's error reason or an edited fetch log could otherwise clear the terminal or plant a link in it.
+- Command output to a full disk, as in `sourceledger status > /dev/full`, prints one error line and exits 3 instead of a traceback and exit 120, however long the output. On Windows, a reader that closes the pipe early no longer causes a traceback. A closed stdout (`>&-`) no longer exits 1 with a traceback, and with stderr closed (`2>&-`) errors no longer go to stdout.
+- An unknown top-level key in a manifest passed with `--manifest` names that file, not `sources.toml`.
+- `init --help` says `--manifest` is where the starter is written, and the missing-terms problem says that `terms` and `terms_url` are both needed.
 - Excel time cells are written as `12:30:00` and duration cells as ISO 8601 durations such as `PT129600S`. Before, both came out wrapped in quote marks, as `"12:30:00"` and `"1 day, 12:00:00"`. Rebuild sources that have such cells.
 - An Excel sheet that declares more columns than it fills no longer pads every row to the declared width.
 - `build --only` refuses a damaged `datapackage.json` instead of replacing it with a package that lists only the rebuilt sources.

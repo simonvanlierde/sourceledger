@@ -4,7 +4,7 @@ Write a starter sources.toml.
 
 options:
   -h, --help       show this help message and exit
-  --manifest PATH  the manifest to read (default: sources.toml)
+  --manifest PATH  where to write the starter manifest (default: sources.toml)
 
 example:
   sourceledger init

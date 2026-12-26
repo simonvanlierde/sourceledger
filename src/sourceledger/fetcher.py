@@ -43,7 +43,7 @@ from sourceledger.ledger import (
     current_record,
     without_query,
 )
-from sourceledger.manifest import _BUDGET_S, FILE_FORMAT, Source, _vintage, implemented, raw_name, select
+from sourceledger.manifest import _BUDGET_S, FILE_FORMAT, Source, _vintage, raw_name, runnable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -488,7 +488,7 @@ def fetch_sources(
     `done`, when given, collects the records as they come, so a caller still has them after Ctrl-C.
     `restored`, when given, collects sources downloaded without a usable local copy.
     """
-    sources = select(sources, only)
+    todo = runnable(sources, only)
     raw.mkdir(parents=True, exist_ok=True)
     log.parent.mkdir(parents=True, exist_ok=True)
     records: list[FetchRecord] = [] if done is None else done
@@ -497,7 +497,6 @@ def fetch_sources(
         logged = _last_records(log)
         if before is not None:
             before.update(logged)
-        todo = implemented(sources)
         for number, source in enumerate(todo, 1):
             if progress:
                 progress(f"{source['id']} ({number} of {len(todo)})")

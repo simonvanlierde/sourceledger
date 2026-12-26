@@ -512,7 +512,8 @@ def test_copy_false_requires_an_excluded_file(tmp_path: Path, format_: str, *, r
 def test_release_still_checks_external_input_terms(tmp_path: Path, external_project: list[manifest_mod.Source]) -> None:
     del external_project[1]["terms"]
     with pytest.raises(
-        sourceledger.ReleaseError, match=r"^secret: no terms or terms_url; record the publisher's reuse terms$"
+        sourceledger.ReleaseError,
+        match=r"^secret: needs both terms and terms_url; record the publisher's reuse terms and where they are$",
     ):
         sourceledger.release(
             external_project,
