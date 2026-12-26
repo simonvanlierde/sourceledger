@@ -711,6 +711,27 @@ def test_entry_makes_both_streams_utf8_and_stdout_lf_and_main_leaves_them(monkey
     assert exit_.value.code == 2
 
 
+def test_entry_writes_a_stream_the_shell_closed_to_devnull(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In process, so mutmut sees it: `>&-` and `2>&-` leave the stream None."""
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    def fake_main(**_: object) -> int:
+        sys.stdout.write("out")
+        sys.stderr.write("err")
+        return 0
+
+    monkeypatch.setattr(cli, "main", fake_main)
+    monkeypatch.setattr(signal, "signal", lambda *_: None)
+    with pytest.raises(SystemExit) as exit_:
+        cli.entry()
+    streams = [(str(s.name), s.mode, s.encoding) for s in (sys.stdout, sys.stderr)]
+    sys.stdout.close()
+    sys.stderr.close()
+    assert exit_.value.code == 0
+    assert streams == [(os.devnull, "w", "utf-8")] * 2
+
+
 @pytest.mark.parametrize(
     ("code", "platform", "kills"), [(130, "linux", True), (3, "linux", False), (130, "win32", False)]
 )
