@@ -114,7 +114,7 @@ repos:
   # and shellcheck over every `run:` when shellcheck is on PATH. jactionlint is a
   # maintained fork of actionlint that adds release, cache and concurrency checks.
   - repo: https://github.com/jdx/jactionlint
-    rev: a802612e0846e690cda57bfdd3113b53cf4683a2 # frozen: v2.7.2
+    rev: e96132ce6c8d7f0053b56b652f86d8b5ae3e8ef5 # frozen: v3.1.0
     hooks:
       - id: jactionlint
 
