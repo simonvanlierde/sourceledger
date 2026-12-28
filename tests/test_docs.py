@@ -281,11 +281,14 @@ def test_the_check_a_dataset_page_matches_verify(project: Path, capsys: pytest.C
         elif change == "add":
             (data / "raw.csv").write_text(FIXTURE, encoding="utf-8")
         elif change == "flatten":
-            (data / "co2.csv").rename("release-v1/co2.csv")
+            for file in list(data.iterdir()):
+                file.rename(f"release-v1/{file.name}")
+            data.rmdir()  # Zenodo keeps no folders
         else:
             Path("release-v1/SHA256SUMS").unlink()
         assert main(["verify", "release-v1"]) == (0 if shown is None else 1)
-        printed = capsys.readouterr().out
+        captured = capsys.readouterr()
+        printed = captured.out + captured.err  # a terminal shows the help line after the report
         if shown is None:
             assert f"`{printed.splitlines()[0]}`" in page
         else:

@@ -29,8 +29,10 @@ from sourceledger.fetcher import USER_AGENT, fetch_sources
 from sourceledger.ledger import (
     FETCH_LOG,
     RAW,
+    FetchBusyError,
     FetchError,
     FetchRecord,
+    PinMismatchError,
     current_record,
     log_fields,
     log_version,
@@ -58,6 +60,7 @@ from sourceledger.report import (
     attribution,
     compare_releases,
     comparison_lines,
+    flattened,
     has_sums,
     is_release,
     one_line,
@@ -475,7 +478,8 @@ def _main(run: _Run) -> int:
         errors = [(str(error), f"run `{run.prog} status` to list the source ids" if error.lists_ids else None)]
         code = EXIT_USAGE
     except FetchError as error:
-        errors = [_fetch_failure(failure, run.prog, kept=bool(error.records)) for failure in error.failures]
+        causes = iter(error.errors)  # empty from a FetchError built without them
+        errors = [_fetch_failure(f, next(causes, None), run.prog, kept=bool(error.records)) for f in error.failures]
         if error.records:  # say what was kept, after the last failure
             message, help_ = errors[-1]
             errors[-1] = (message, "the other sources were fetched and logged" + (f"; {help_}" if help_ else ""))
@@ -524,12 +528,12 @@ _DOWNLOAD_FAILURE = ": fetching "
 _UNCHANGED = "unchanged"
 
 
-def _fetch_failure(failure: str, prog: str, *, kept: bool) -> tuple[str, str | None]:
+def _fetch_failure(failure: str, cause: Exception | None, prog: str, *, kept: bool) -> tuple[str, str | None]:
     """Explain a pin failure separately from a download that can be retried."""
-    if pin := re.fullmatch(r"(.*): downloaded bytes hash to ([0-9a-f]{64}), not the sha256 in sources.toml", failure):
+    if isinstance(cause, PinMismatchError):
         return (
-            f"{pin[1]}: downloaded bytes changed: hash to {pin[2]}, not the sha256 in sources.toml",
-            f'review the changed bytes before updating sources.toml:\nsha256 = "{pin[2]}"',
+            f"{cause.source_id}: downloaded bytes changed: hash to {cause.digest}, not the sha256 in sources.toml",
+            f'review the changed bytes before updating sources.toml:\nsha256 = "{cause.digest}"',
         )
     return failure, f"run `{prog} fetch` again to retry" if kept and _DOWNLOAD_FAILURE in failure else None
 
@@ -578,8 +582,7 @@ def _help(error: Exception, run: _Run) -> str | None:
         return f"run `{run.prog} fetch` first{writes}"
     if isinstance(error, FileExistsError):
         return _EXISTS_HELP.get(run.args.stage)
-    # A held lock: BlockingIOError on POSIX, PermissionError on Windows.
-    if isinstance(error.__cause__, (BlockingIOError, PermissionError)):
+    if isinstance(error, FetchBusyError):
         return "wait for the other fetch or record to finish, then run this again"
     return None
 
@@ -809,7 +812,14 @@ def _verify_stage(run: _Run) -> list[str]:
     problems = verify(run.args.path)
     if not has_sums(run.args.path):
         run.say(f"no {SUMS}: checked only the files {DATAPACKAGE} lists")
-    return _report_problems(run, problems)
+    _report_problems(run, problems)
+    if not run.args.json and flattened(run.args.path):
+        print(
+            "help: the missing files are at the top of the folder, not in data/, as a file-by-file upload leaves them; "
+            "upload the release as one zip",
+            file=sys.stderr,
+        )
+    return problems
 
 
 def _release_stage(run: _Run) -> list[str]:

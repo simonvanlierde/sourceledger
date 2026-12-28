@@ -10,7 +10,7 @@ import re
 from html import escape
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from sourceledger.builder import (
     _PARQUET_SUFFIX,
@@ -32,8 +32,10 @@ from sourceledger.ledger import (
     _open_regular,
     _sha256,
     current_record,
+    without_query,
 )
 from sourceledger.manifest import (
+    _SHA256,
     FILE_FORMAT,
     IMPLEMENTED,
     UNIMPLEMENTED,
@@ -236,10 +238,13 @@ def _package_problems(
     return problems
 
 
-def _yes_no(value: object) -> str:
-    """`redistribute` as yes or no, or `?` when it is neither true nor false."""
+def _yes_no(value: object, unknown: str = "?") -> str:
+    """`redistribute` as yes or no, or `unknown` when it is neither true nor false.
+
+    A damaged package can hold any JSON there.
+    """
     if not isinstance(value, bool):
-        return "?"
+        return unknown
     return "yes" if value else "no"
 
 
@@ -419,6 +424,24 @@ def verify(folder: Path, *, external_inputs: Mapping[str, Path] | None = None) -
     if external_inputs is not None:
         problems.extend(_excluded_input_problems(package.get("excluded_inputs", {}), external_inputs))
     return problems + sums
+
+
+def flattened(folder: Path) -> bool:
+    """Whether `folder` has no `data/` and each resource file missing from it is a `data/` file at its top instead.
+
+    Zenodo keeps no folders, so a release uploaded file by file rather than as one zip loses `data/`.
+    """
+    if (folder / "data").is_dir():
+        return False
+    try:
+        resources = _read_package(folder)["resources"]
+    except (OSError, ValueError):
+        return False
+    names = [r.get("path") for r in resources if isinstance(r, dict)]
+    missing = [
+        PurePosixPath(n) for n in names if isinstance(n, str) and not leaves_folder(n) and not (folder / n).is_file()
+    ]
+    return bool(missing) and all(p.parent == PurePosixPath("data") and (folder / p.name).is_file() for p in missing)
 
 
 def compare_releases(old: Path, new: Path) -> dict[str, list[dict[str, Any]]]:
@@ -602,12 +625,7 @@ def _excluded_input_problems(records: object, inputs: Mapping[str, Path]) -> lis
             problems.append(f"{sid}: invalid excluded input fingerprint")
             continue
         digest, size = fields.get("sha256"), fields.get("bytes")
-        if (
-            not isinstance(digest, str)
-            or not re.fullmatch(r"[a-f0-9]{64}", digest)
-            or type(size) is not int
-            or size < 0
-        ):
+        if not isinstance(digest, str) or not _SHA256.fullmatch(digest) or type(size) is not int or size < 0:
             problems.append(f"{sid}: invalid excluded input fingerprint")
             continue
         path = inputs.get(sid)
@@ -676,7 +694,7 @@ def _url(value: object, empty: str) -> str:
     try:
         url = urlsplit(str(value))
         if url.scheme in ("http", "https") and url.hostname:
-            return urlunsplit((url.scheme, url.netloc.rsplit("@", 1)[-1], url.path, "", ""))
+            return without_query(str(value))
     except ValueError:
         pass
     return "omitted: not an HTTP URL"
@@ -706,11 +724,6 @@ class _Markup(str):
     """A value already escaped into HTML."""
 
     __slots__ = ()
-
-
-def _allowed(value: object) -> str:
-    """A damaged package can hold any JSON here; only true and false are answers."""
-    return ("yes" if value else "no") if isinstance(value, bool) else _UNSTATED
 
 
 # For what the manifest leaves out: says where to add it.
@@ -795,7 +808,7 @@ def report(sources: list[Source], *, processed: Path = PROCESSED, log: Path = FE
             "Licence": source.get("license", _UNSTATED),
             "Terms": source.get("terms", _UNSTATED),
             "Terms URL": _url(source.get("terms_url", ""), _UNSTATED),
-            "Raw redistribution allowed": _allowed(stamp.get("redistribute")),
+            "Raw redistribution allowed": _yes_no(stamp.get("redistribute"), _UNSTATED),
         }
         sections.append(
             f'<section><h3 id="output-{number}">{escape(sid)}</h3>{_fields(file_fields)}'

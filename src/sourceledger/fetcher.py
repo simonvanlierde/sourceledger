@@ -30,6 +30,7 @@ from sourceledger.ledger import (
     RAW,
     FetchError,
     FetchRecord,
+    PinMismatchError,
     _commit,
     _copy,
     _doomed,
@@ -492,6 +493,7 @@ def fetch_sources(
     raw.mkdir(parents=True, exist_ok=True)
     log.parent.mkdir(parents=True, exist_ok=True)
     records: list[FetchRecord] = [] if done is None else done
+    errors: list[Exception] = []
     failures: list[str] = []
     with _lock(raw):
         logged = _last_records(log)
@@ -503,14 +505,16 @@ def fetch_sources(
             try:
                 records.append(_fetch_one(source, raw, log, logged, user_agent, restored))
             except ValueError as error:  # messages already name the source
+                errors.append(error)
                 failures.append(str(error))
             except _TRANSIENT as error:
+                errors.append(error)
                 if getattr(error, "errno", None) in _LOCAL_ERRNOS:
                     failures.append(f"{source['id']}: a local file error stopped the fetch: {error}")
                 else:
                     failures.append(f"{source['id']}: fetching {source['url']} failed: {error}")
     if failures:
-        raise FetchError(records, failures)
+        raise FetchError(records, failures, errors=errors)
     return records
 
 
@@ -551,8 +555,7 @@ def _keep(
     """
     digest = download.sha256
     if source.get("sha256", digest) != digest:
-        msg = f"{source['id']}: downloaded bytes hash to {digest}, not the sha256 in sources.toml"
-        raise ValueError(msg)
+        raise PinMismatchError(source["id"], digest)
     archived = ""
     if source.get("archive"):
         # The same bytes again, with no 304 to say so, keep the snapshot their log line names.

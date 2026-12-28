@@ -303,6 +303,35 @@ def test_verify_json_lists_its_problems(tmp_path: Path, capsys: pytest.CaptureFi
     assert report["problems"]
 
 
+def test_verify_hints_at_a_zip_on_stderr_and_not_in_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A file-by-file upload leaves data/ files at the top; the hint joins the other help lines on stderr."""
+    data = b"a,b\n1,2\n"
+    resource = {
+        "name": "x",
+        "path": "data/x.csv",
+        "bytes": len(data),
+        "hash": "sha256:" + hashlib.sha256(data).hexdigest(),
+    }
+    (tmp_path / "datapackage.json").write_text(json.dumps({"resources": [resource]}), encoding="utf-8")
+    (tmp_path / "x.csv").write_bytes(data)
+    problems = report_mod.verify(tmp_path)
+    assert main(["verify", str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [
+        "no SHA256SUMS: checked only the files datapackage.json lists",
+        *problems,
+        "1 problem",
+    ]
+    assert captured.err == (
+        "help: the missing files are at the top of the folder, not in data/, as a file-by-file upload leaves them; "
+        "upload the release as one zip\n"
+    )
+    assert main(["verify", str(tmp_path), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["problems"] == problems
+    assert captured.err == ""
+
+
 @pytest.mark.usefixtures("project")
 def test_progress_shows_on_a_terminal_only(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["fetch"]) == 0
@@ -484,20 +513,28 @@ def test_an_unexpected_error_exits_3_without_a_traceback(capsys: pytest.CaptureF
 
 
 @pytest.mark.usefixtures("project")
-def test_a_held_lock_has_help_whatever_the_cause(
+def test_a_held_lock_has_help(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def locked(*_: object, **__: object) -> list[ledger.FetchRecord]:
+        msg = "another fetch is already running in data/raw"
+        raise ledger.FetchBusyError(msg)
+
+    monkeypatch.setattr(cli, "fetch_sources", locked)
+    assert main(["fetch"]) == 3
+    assert capsys.readouterr().err.endswith("help: wait for the other fetch or record to finish, then run this again\n")
+
+
+@pytest.mark.usefixtures("project")
+def test_a_fetch_error_without_causes_prints_each_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for cause in (BlockingIOError, PermissionError):
+    """A FetchError built positionally, as code outside sourceledger does, still reports every line."""
 
-        def locked(*_: object, cause: type[OSError] = cause, **__: object) -> list[ledger.FetchRecord]:
-            msg = "another fetch is already running in data/raw"
-            raise OSError(msg) from cause()
+    def failing(*_: object, **__: object) -> list[ledger.FetchRecord]:
+        raise ledger.FetchError([], ["a: down", "b: gone"])
 
-        monkeypatch.setattr(cli, "fetch_sources", locked)
-        assert main(["fetch"]) == 3
-        assert capsys.readouterr().err.endswith(
-            "help: wait for the other fetch or record to finish, then run this again\n"
-        ), cause
+    monkeypatch.setattr(cli, "fetch_sources", failing)
+    assert main(["fetch"]) == 3
+    assert capsys.readouterr().err == "error: a: down\nerror: b: gone\n"
 
 
 @pytest.mark.usefixtures("project")

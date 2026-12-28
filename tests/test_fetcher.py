@@ -51,6 +51,7 @@ from support import (
     report_mod,
 )
 
+import sourceledger
 from sourceledger import ledger
 from sourceledger import manifest as manifest_mod
 from sourceledger.cli import main
@@ -252,11 +253,25 @@ def test_a_pin_is_compared_as_given_by_a_library_caller(upstream: Path, tmp_path
     digest = hashlib.sha256(FIXTURE.encode()).hexdigest()
     source = {"id": "example", "status": "implemented", "url": upstream.as_uri(), "sha256": digest.upper()}
     raw = tmp_path / "raw"
-    with pytest.raises(ledger.FetchError, match=r"not the sha256 in sources\.toml$"):
+    with pytest.raises(ledger.FetchError, match=r"not the sha256 in sources\.toml$") as caught:
         fetcher_mod.fetch([source], raw=raw, log=tmp_path / "log.jsonl")
+    [mismatch] = caught.value.errors
+    assert isinstance(mismatch, sourceledger.PinMismatchError)
+    assert (mismatch.source_id, mismatch.digest) == ("example", digest)
+    assert str(mismatch) == caught.value.failures[0]
     fetcher_mod.fetch([{**source, "sha256": digest}], raw=raw, log=tmp_path / "log.jsonl")
     with pytest.raises(ValueError, match=r"not the sha256 sources\.toml now pins; re-run fetch$"):
         ledger.verified(source, raw=raw)
+
+
+def test_each_failure_keeps_its_exception_in_order(upstream: Path, tmp_path: Path) -> None:
+    """FetchError.errors lines up with failures, so a caller can tell a pin mismatch from a download error."""
+    pinned = {"id": "pinned", "status": "implemented", "url": upstream.as_uri(), "sha256": "0" * 64}
+    gone = {"id": "gone", "status": "implemented", "url": (tmp_path / "gone.csv").as_uri()}
+    with pytest.raises(ledger.FetchError) as caught:
+        fetcher_mod.fetch([gone, pinned], raw=tmp_path / "raw", log=tmp_path / "log.jsonl")
+    assert [type(e) for e in caught.value.errors] == [urllib.error.URLError, sourceledger.PinMismatchError]
+    assert len(caught.value.failures) == 2
 
 
 @pytest.mark.parametrize("line", ["[1]", "{}"])
