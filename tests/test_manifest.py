@@ -1,15 +1,19 @@
 """Reading sources.toml: ids, formats, pins, headers and the other checks on a manifest."""
 
+import copy
 import hashlib
 import json
 import os
+import pickle
 import re
 import sys
 import time
 import tomllib
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 import pytest
 from support import (
@@ -174,16 +178,6 @@ def test_release_formats_lists_known_formats_once(tmp_path: Path, value: str) ->
     message = r"^release_formats in sources.toml must list each of \['ro-crate', 'croissant'\] at most once$"
     with pytest.raises(ValueError, match=message):
         manifest_mod.load_manifest(path)
-    with pytest.raises(ValueError, match=message):
-        manifest_mod.load_release_formats(path)
-
-
-def test_release_formats_is_empty_unless_set(tmp_path: Path) -> None:
-    path = tmp_path / "sources.toml"
-    path.write_text("", encoding="utf-8")
-    assert manifest_mod.load_release_formats(path) == []
-    path.write_text('release_formats = ["croissant", "ro-crate"]\n', encoding="utf-8")
-    assert manifest_mod.load_release_formats(path) == ["croissant", "ro-crate"]
 
 
 @pytest.mark.parametrize("value", ['"CO2"', '"co2 annual"', '""', "1", '["co2"]'])
@@ -193,16 +187,61 @@ def test_name_must_be_a_data_package_name(tmp_path: Path, value: str) -> None:
     message = r"^name in sources.toml must be lower case letters, digits, '.', '_' or '-'"
     with pytest.raises(ValueError, match=message):
         manifest_mod.load_manifest(path)
-    with pytest.raises(ValueError, match=message):
-        manifest_mod.load_package_name(path)
 
 
-def test_name_is_none_unless_set(tmp_path: Path) -> None:
+def test_the_manifest_carries_the_project_settings(tmp_path: Path) -> None:
     path = tmp_path / "sources.toml"
-    path.write_text("", encoding="utf-8")
-    assert manifest_mod.load_package_name(path) is None
-    path.write_text('name = "co2.annual_v2-x"\n', encoding="utf-8")
-    assert manifest_mod.load_package_name(path) == "co2.annual_v2-x"
+    source = '[[source]]\nid = "a"\n'
+    path.write_text(source, encoding="utf-8")
+    manifest = manifest_mod.load_manifest(path)
+    assert (manifest.name, manifest.output_format, manifest.release_formats) == (None, "csv", ())
+    assert manifest == [{"id": "a"}]
+    built = manifest_mod.Manifest([{"id": "a"}])
+    assert (built.name, built.output_format, built.release_formats) == (None, "csv", ())
+    head = 'name = "co2.annual_v2-x"\noutput_format = "parquet"\nrelease_formats = ["croissant", "ro-crate"]\n'
+    path.write_text(head + source, encoding="utf-8")
+    manifest = manifest_mod.load_manifest(path)
+    assert (manifest.name, manifest.output_format, manifest.release_formats) == (
+        "co2.annual_v2-x",
+        "parquet",
+        ("croissant", "ro-crate"),
+    )
+
+
+_SETTINGS: dict[str, Any] = {"name": "co2-annual", "output_format": "parquet", "release_formats": ("ro-crate",)}
+
+
+@pytest.mark.parametrize(
+    ("operation", "keeps"),
+    [
+        pytest.param(manifest_mod.Manifest, True, id="Manifest(m)"),
+        pytest.param(lambda m: m.copy(), True, id="m.copy()"),
+        pytest.param(lambda m: m[:], True, id="m[:]"),
+        pytest.param(lambda m: m[1:], True, id="m[1:]"),
+        pytest.param(copy.copy, True, id="copy.copy"),
+        pytest.param(copy.deepcopy, True, id="copy.deepcopy"),
+        pytest.param(lambda m: pickle.loads(pickle.dumps(m)), True, id="pickle"),  # noqa: S301  # our own bytes
+        pytest.param(list, False, id="list(m)"),
+        pytest.param(lambda m: sorted(m, key=lambda s: s["id"]), False, id="sorted"),
+        pytest.param(lambda m: m + [{"id": "c"}], False, id="m + list"),  # noqa: RUF005  # the operator is the case
+        pytest.param(lambda m: [s for s in m if s], False, id="comprehension"),
+    ],
+)
+def test_the_same_manifest_keeps_the_settings_a_filtered_list_drops_them(
+    operation: Callable[[manifest_mod.Manifest], list[manifest_mod.Source]], *, keeps: bool
+) -> None:
+    """Operations that mean "the same manifest" keep the settings; the documented plain-list ones drop them."""
+    manifest = manifest_mod.Manifest([{"id": "a"}, {"id": "b"}], **_SETTINGS)
+    result = operation(manifest)
+    assert isinstance(result, manifest_mod.Manifest) is keeps
+    assert ({k: getattr(result, k) for k in _SETTINGS} == _SETTINGS) if keeps else type(result) is list
+
+
+def test_a_manifest_built_from_a_manifest_takes_only_the_settings_left_out() -> None:
+    manifest = manifest_mod.Manifest([{"id": "a"}], **_SETTINGS)
+    rebuilt = manifest_mod.Manifest(manifest, name=None, output_format="csv")
+    assert (rebuilt.name, rebuilt.output_format, rebuilt.release_formats) == (None, "csv", ("ro-crate",))
+    assert rebuilt[0] == manifest[0]
 
 
 def test_an_unknown_top_level_key_with_no_close_match_gets_no_hint(

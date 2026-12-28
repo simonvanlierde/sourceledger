@@ -212,5 +212,8 @@ It prints `[]`, then one line per row. In this tutorial folder, the first line i
 Each row carries `source_id`, `source_url`, `retrieved_at`, `vintage` and `raw_sha256`
 beside the source's own columns. [Python API](api.md) lists every public function.
 
+`load_manifest` also reads the settings above the first `[[source]]`, such as `output_format`,
+and `build`, `validate` and `release` use them as the commands do.
+
 For your own sources, use the [manifest and command reference](reference.md).
 To check a dataset someone sent you, follow [check a dataset you received](check-a-dataset.md).

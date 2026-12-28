@@ -244,7 +244,7 @@ def test_a_new_request_for_the_same_bytes_is_logged(
     lines = _lines()
     assert len(lines) == 2
     assert (lines[-1]["vintage"], lines[-1]["url"]) == (sidecar["vintage"], sidecar["url"])
-    assert report_mod.status_records([_source()])[0]["sha256"] == sidecar["sha256"]
+    assert report_mod.status([_source()])[0]["sha256"] == sidecar["sha256"]
 
 
 @pytest.mark.usefixtures("upstream")
@@ -453,18 +453,18 @@ def test_a_broken_pyproject_stops_build_before_any_output(capsys: pytest.Capture
 
 @pytest.mark.usefixtures("upstream")
 def test_build_names_the_package_from_sources_toml_first() -> None:
-    """`name` in sources.toml beats pyproject.toml, and the library takes it as `name=`."""
+    """`name` in sources.toml beats pyproject.toml; a plain list of sources falls back to pyproject.toml."""
     Path("pyproject.toml").write_text('[project]\nname = "from-pyproject"\n', encoding="utf-8")
     manifest = Path("sources.toml")
     manifest.write_text('name = "co2-annual"\n' + manifest.read_text(encoding="utf-8"), encoding="utf-8")
     assert _run("fetch", "build", "validate") == [0, 0, 0]
     assert json.loads(Path("data/processed/datapackage.json").read_bytes())["name"] == "co2-annual"
-    builder_mod.build(manifest_mod.load_manifest())
+    builder_mod.build(list(manifest_mod.load_manifest()))
     assert json.loads(Path("data/processed/datapackage.json").read_bytes())["name"] == "from-pyproject"
     with pytest.raises(ValueError, match=r"^name in sources\.toml must be"):
         builder_mod.build(manifest_mod.load_manifest(), name="Bad Name")
     # The last build named it from pyproject.toml: validate wants a rebuild.
-    assert sourceledger.validate(manifest_mod.load_manifest(), name="co2-annual") == [
+    assert sourceledger.validate(manifest_mod.load_manifest()) == [
         "data/processed/datapackage.json names the package 'from-pyproject', not 'co2-annual'; re-run build"
     ]
     assert _run("validate", "build", "validate") == [1, 0, 0]
@@ -887,10 +887,13 @@ def test_record_states_no_download_time_it_was_not_given(upstream: Path, capsys:
     assert (result.retrieved_at, bool(result.recorded_at)) == ("", True)
     builder_mod.build(manifest_mod.load_manifest())
     assert {row["retrieved_at"] for row in builder_mod.read_output(OUT)} == {""}
-    assert f"recorded {result.recorded_at}" in report_mod.status(manifest_mod.load_manifest())[0]
     assert f"recorded {result.recorded_at} from" in ledger.revisions(Path("before.jsonl"))[0]
     assert main(["status", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["sources"][0]["recorded_at"] == result.recorded_at
+    rows = report_mod.status(manifest_mod.load_manifest())
+    assert json.loads(capsys.readouterr().out)["sources"] == rows
+    assert rows[0]["recorded_at"] == result.recorded_at
+    assert main(["status"]) == 0
+    assert f"  recorded {result.recorded_at}  " in capsys.readouterr().out
 
 
 def test_parse_csv_skips_blank_lines() -> None:
