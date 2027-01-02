@@ -52,7 +52,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
           save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-          version: "0.13.15"
+          version: "0.14.0"
           python-version: ${{ matrix.python }}
 
       - run: uv sync --locked
@@ -74,7 +74,7 @@ jobs:
       - run: uv run pytest --cov --cov-report=xml
 
       # Dependabot pull requests get no secrets, so their upload fails without failing CI.
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         # Once per run: every matrix job measures the same code.
         if: matrix.python == '3.15'
         with:
@@ -98,7 +98,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-          version: "0.13.15"
+          version: "0.14.0"
 
       # Reads the source without importing it, so the package needs no install. Runs
       # from the root: griffe resolves --search against the repository root at the tag.
